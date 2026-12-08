@@ -22,6 +22,15 @@ enum Dialogos {
         return panel.runModal() == .OK ? panel.urls : []
     }
 
+    /// Documentos de Word, Excel, PowerPoint u OpenDocument (los que admite `ConversorOffice`).
+    static func elegirOffice() -> [URL] {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = ConversorOffice.extensiones.keys.sorted().compactMap { UTType(filenameExtension: $0) }
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
     static func guardarPDF(nombre: String, en carpeta: URL?) -> URL? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]

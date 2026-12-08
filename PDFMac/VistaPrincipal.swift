@@ -19,6 +19,7 @@ struct VistaPrincipal: View {
                     case .organizar: VistaPaginas(modo: .organizar)
                     case .pdfAImagen: VistaPDFAImagen()
                     case .imagenAPDF: VistaImagenAPDF()
+                    case .officeAPDF: VistaOfficeAPDF()
                     case .ocr: VistaOCR()
                     case .marcaDeAgua: VistaMarcaDeAgua()
                     case .numerar: VistaNumerar()

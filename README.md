@@ -9,11 +9,14 @@ todo en local: ningún archivo sale del ordenador. Uso personal y del entorno ce
 - Contraseñas: qpdf (`brew install qpdf`), licencia Apache 2.0.
 - Validación de PDF/A: veraPDF (`brew install verapdf`, trae Java; unos 410 MB
   entre los dos). Opcional: sin él la app convierte, pero no valida.
+- Office a PDF: LibreOffice (`brew install --cask libreoffice`, unos 810 MB),
+  licencia MPL 2.0.
 
 ## Puesta en marcha
 
 ```sh
 brew install ghostscript qpdf verapdf xcodegen
+brew install --cask libreoffice
 xcodegen generate                 # crea PDFMac.xcodeproj a partir de project.yml
 open PDFMac.xcodeproj             # o compilar y probar desde terminal:
 xcodebuild test -project PDFMac.xcodeproj -scheme PDFMac -destination 'platform=macOS,arch=arm64' -derivedDataPath build
@@ -45,7 +48,7 @@ forma redondeada; así sale del mismo tamaño que los iconos del sistema.
 0. Preparación: proyecto, pruebas, corpus y línea base. **Hecho.**
 1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
 2. Compresión: perfiles fijos, Personalizado y analizador **hechos**; falta probar con PDF reales.
-3. Conversiones: PDF↔imagen y OCR **hechos**; falta Office↔PDF, que va al final.
+3. Conversiones: PDF↔imagen, OCR y Office a PDF **hechos**. PDF a Word se deja fuera por ahora.
 4. Extras: marca de agua, numeración, contraseñas, PDF/A y firma. **Hecho.**
 
 ## Corpus de prueba
@@ -512,3 +515,58 @@ carpeta temporal, nunca en la real.
 Sin verificar a mano: dibujar con el trackpad (con el ratón simulado sí
 funciona; en segundo plano el lienzo no recibe los trazos, hay que tener la
 ventana delante).
+
+## Fase 3: Office a PDF (8-dic-2026, tercera parte)
+
+«Office a PDF» convierte documentos de Word, Excel y PowerPoint (también
+`.odt`, `.ods`, `.odp`, `.rtf` y `.csv`) en PDF con LibreOffice, sin abrir
+ventanas. Admite varios a la vez y guarda cada PDF junto a su original, con
+el mismo nombre. Solo en ese sentido: PDF a Word nunca queda exacto y
+necesitaría otra herramienta, así que se deja fuera por ahora.
+
+Lo que se comprobó a mano con `soffice` antes de escribir el código:
+
+- **Tiempo.** Alrededor de 1 segundo por archivo, y 1,6 con un perfil nuevo.
+  La primera vez tras instalar, unos 8.
+- **Salida.** PDF 1.7 con las fuentes incrustadas, sin opciones extra.
+- **El código de salida no sirve.** Con un `.xlsx` dañado dice «source file
+  could not be loaded» y sale con 0. Lo que cuenta es que aparezca un PDF que
+  PDFKit abra con alguna página.
+- **Archivos dañados.** Un `.docx` de bytes al azar lo «convierte» como texto y
+  sale un PDF de basura. Por eso la app mira los primeros bytes antes:
+  ZIP para `.docx`/`.xlsx`/`.pptx`/OpenDocument, OLE para `.doc`/`.xls`/`.ppt`,
+  `{\rtf` para RTF y sin bytes nulos para CSV. Un `.docx` con contraseña va
+  dentro de un contenedor OLE: se avisa de que tiene contraseña.
+- **Cortar a medias** no deja procesos de LibreOffice ni estropea el perfil.
+- **Imágenes enlazadas a internet.** Con una imagen enlazada a un servidor
+  local, LibreOffice no hizo ninguna petición.
+
+Cómo se hace:
+
+- Cada tanda usa un perfil de LibreOffice propio y temporal
+  (`-env:UserInstallation`): si el usuario tiene LibreOffice abierto, el
+  trabajo no se le pasa a esa copia, y no queda nada guardado.
+- Cada archivo sale a una carpeta temporal y luego se mueve junto al original
+  con un nombre libre. LibreOffice sobrescribe sin avisar, y `informe.docx` e
+  `informe.xlsx` darían los dos `informe.pdf` (la app crea `informe (2).pdf`).
+- Uno a uno, con un límite de 120 segundos por archivo. Un archivo que falla
+  no detiene los demás; al final se dice cuáles fallaron y por qué.
+
+Avisos en la pantalla: las fuentes que no están en este Mac se sustituyen y el
+texto puede moverse, y las hojas de cálculo se reparten en páginas según su
+configuración de impresión.
+
+Las pruebas (`PruebasOffice`) generan los `.docx`, `.xlsx` y `.pptx` con el
+propio LibreOffice a partir de RTF, CSV y ODF plano, porque no hay Word ni
+PowerPoint. Es decir, LibreOffice lee sus propios archivos: la fidelidad con
+documentos hechos en Microsoft Office no está comprobada.
+
+### Verificado en la app
+
+- Cuatro documentos a la vez (Word, Excel, PowerPoint y un `.docx` dañado):
+  «3 PDF guardados. «dañado.docx» está dañado o no es lo que dice su
+  extensión.». Mientras trabaja se ve «Convirtiendo 2 de 4…». Los tres PDF son
+  1.7, con 2, 1 y 2 páginas, y no queda ningún proceso de LibreOffice.
+
+Sin verificar: documentos reales hechos con Word, Excel o PowerPoint, y uno
+con contraseña (LibreOffice no deja crearlo desde la línea de órdenes).

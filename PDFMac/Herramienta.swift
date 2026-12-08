@@ -10,6 +10,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case organizar
     case pdfAImagen
     case imagenAPDF
+    case officeAPDF
     case ocr
     case marcaDeAgua
     case numerar
@@ -28,6 +29,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .organizar: "Organizar páginas"
         case .pdfAImagen: "PDF a imagen"
         case .imagenAPDF: "Imagen a PDF"
+        case .officeAPDF: "Office a PDF"
         case .ocr: "Reconocer texto (OCR)"
         case .marcaDeAgua: "Marca de agua"
         case .numerar: "Numerar páginas"
@@ -46,6 +48,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .organizar: "Reordena y borra páginas."
         case .pdfAImagen: "Exporta cada página como JPG o PNG."
         case .imagenAPDF: "Convierte fotos o escaneos en un PDF."
+        case .officeAPDF: "Convierte documentos de Word, Excel y PowerPoint en PDF."
         case .ocr: "Hace buscable y copiable el texto de un escaneo."
         case .marcaDeAgua: "Pone un texto como «CONFIDENCIAL» en todas las páginas."
         case .numerar: "Añade el número de página donde elijas."
@@ -65,6 +68,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .organizar: "square.grid.3x3"
         case .pdfAImagen: "photo"
         case .imagenAPDF: "photo.on.rectangle"
+        case .officeAPDF: "doc.text"
         case .ocr: "text.viewfinder"
         case .marcaDeAgua: "drop.halffull"
         case .numerar: "number"
@@ -78,11 +82,11 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
-        case .pdfAImagen, .imagenAPDF, .ocr: 3
+        case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr: 3
         case .marcaDeAgua, .numerar, .proteger, .firmar, .pdfA: 4
         }
     }
 
-    /// Todas están hechas. Se deja para las que lleguen más adelante (Office).
+    /// Todas están hechas. Se deja por si llega alguna que aún no lo esté.
     var disponible: Bool { true }
 }
