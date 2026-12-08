@@ -50,7 +50,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .marcaDeAgua: "Pone un texto como «CONFIDENCIAL» en todas las páginas."
         case .numerar: "Añade el número de página donde elijas."
         case .proteger: "Pide contraseña para abrir el PDF, o se la quita."
-        case .firmar: "Añade tu firma en la página."
+        case .firmar: "Dibuja tu firma y colócala en una página."
         case .pdfA: "Formato de archivo para guardar a largo plazo."
         }
     }
@@ -83,11 +83,6 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// De la fase 4 falta la firma.
-    var disponible: Bool {
-        switch self {
-        case .firmar: false
-        default: true
-        }
-    }
+    /// Todas están hechas. Se deja para las que lleguen más adelante (Office).
+    var disponible: Bool { true }
 }

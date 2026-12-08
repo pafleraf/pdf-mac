@@ -214,7 +214,7 @@ enum Sellos {
 
     /// Guarda y comprueba, con una imagen pequeña, que la primera página
     /// marcada se ve distinta del original. Si no, borra la copia.
-    private static func guardarYComprobar(_ documento: DocumentoConCapas, origen: URL, en destino: URL, marcadas: [Int]) throws {
+    static func guardarYComprobar(_ documento: DocumentoConCapas, origen: URL, en destino: URL, marcadas: [Int]) throws {
         try documento.guardar(en: destino)
         guard let indice = marcadas.first else { return }
         guard let antes = PDFDocument(url: origen), let despues = PDFDocument(url: destino),

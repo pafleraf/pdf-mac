@@ -249,3 +249,109 @@ private func renderizar(_ url: URL, pagina: Int = 0) throws -> Pixeles {
         #expect(try FileManager.default.contentsOfDirectory(atPath: carpeta.path) == ["v.pdf"])
     }
 }
+
+// MARK: - Firma
+
+/// Una «L» dibujada como en pantalla (y hacia abajo): baja por la izquierda y sigue por abajo.
+private func firmaL() throws -> Firma {
+    try #require(Firma(dibujo: [[CGPoint(x: 10, y: 10), CGPoint(x: 10, y: 110), CGPoint(x: 70, y: 110)]]))
+}
+
+@Suite struct PruebasFirma {
+    @Test func ajustaLosTrazosASuCaja() throws {
+        let firma = try firmaL()
+        // Caja de 60 × 100 más medio grosor (1,5) por cada lado: 63 × 103.
+        #expect(abs(firma.proporcion - 103.0 / 63.0) < 1e-9)
+        #expect(abs(firma.grosor - 3.0 / 63.0) < 1e-9)
+        let puntos = firma.trazos.flatMap { $0 }
+        #expect(puntos.allSatisfy { $0.x >= 0 && $0.x <= 1 && $0.y >= 0 && $0.y <= firma.proporcion })
+        #expect(Firma(dibujo: []) == nil)
+        #expect(Firma(dibujo: [[]]) == nil)
+        #expect(Firma(dibujo: [[CGPoint(x: 5, y: 5), CGPoint(x: 7, y: 6)]]) == nil)
+        // Un toque suelto (el punto de una i) también se dibuja.
+        let conPunto = try #require(Firma(dibujo: [[CGPoint(x: 0, y: 0), CGPoint(x: 40, y: 0)], [CGPoint(x: 20, y: 20)]]))
+        let camino = conPunto.camino(en: CGRect(x: 0, y: 0, width: 100, height: 100 * conPunto.proporcion))
+        let alto = 100 * conPunto.proporcion
+        #expect(camino.contains(CGPoint(x: (20 + 1.5) / 43 * 100, y: alto - 3)))
+    }
+
+    @Test func elMarcoQuedaDentroDeLaPagina() throws {
+        let firma = try firmaL()
+        let pagina = CGSize(width: 600, height: 400)
+        var o = OpcionesFirma()
+        o.centro = CGPoint(x: 1, y: 1)
+        o.ancho = 0.8
+        let marco = Firmar.marco(firma, opciones: o, en: pagina)
+        // Tan alta que se limita al 90 % del alto, y pegada a la esquina.
+        #expect(abs(marco.height - 360) < 1e-6)
+        #expect(abs(marco.maxX - 600) < 1e-6 && abs(marco.maxY - 400) < 1e-6)
+        o.centro = CGPoint(x: -3, y: -3)
+        o.ancho = 0.01
+        let pequeno = Firmar.marco(firma, opciones: o, en: pagina)
+        #expect(pequeno.minX == 0 && pequeno.minY == 0)
+        #expect(abs(pequeno.width - 60) < 1e-6)
+    }
+
+    /// La firma sale derecha (ni girada ni en espejo) y donde se colocó,
+    /// con cualquier giro y con caja de recorte que no empieza en 0.
+    @Test(arguments: [0, 90, 180, 270])
+    func saleDerechaYEnSuSitio(_ giro: Int) throws {
+        let carpeta = try carpetaTemporal()
+        let origen = try crearPDF("f.pdf", en: carpeta, giros: [giro], recorte: 50)
+        let destino = carpeta.appendingPathComponent("firmado.pdf")
+        let firma = try firmaL()
+        var o = OpcionesFirma()
+        o.centro = CGPoint(x: 0.3, y: 0.3)
+        o.ancho = 0.25
+        try Firmar.firmar(origen, firma: firma, opciones: o, en: destino)
+
+        let px = try renderizar(destino)
+        let m = Firmar.marco(firma, opciones: o, en: CGSize(width: px.ancho, height: px.alto))
+        let grueso = Int(firma.grosor * m.width)
+        let (x0, y0, x1, y1) = (Int(m.minX), Int(m.minY), Int(m.maxX), Int(m.maxY))
+        // Palo vertical a la izquierda y palo horizontal abajo.
+        #expect(px.hayTinta(x: x0...(x0 + grueso), y: (y0 + y1) / 2...(y0 + y1) / 2 + 2), "giro \(giro)")
+        #expect(px.hayTinta(x: (x0 + x1) / 2...(x0 + x1) / 2 + 2, y: (y1 - grueso)...y1), "giro \(giro)")
+        // Arriba a la derecha de la «L», vacío; y nada en el lado opuesto de la página.
+        #expect(!px.hayTinta(x: (x0 + x1) / 2...x1, y: y0...(y0 + y1) / 2), "giro \(giro)")
+        #expect(!px.hayTinta(x: (px.ancho / 2)...(px.ancho - 1), y: (px.alto / 2)...(px.alto - 1)), "giro \(giro)")
+    }
+
+    @Test func soloFirmaLaPaginaElegida() throws {
+        let carpeta = try carpetaTemporal()
+        let origen = try crearPDF("p.pdf", en: carpeta, paginas: 3)
+        let destino = carpeta.appendingPathComponent("firmado.pdf")
+        var o = OpcionesFirma()
+        o.pagina = 1
+        try Firmar.firmar(origen, firma: try firmaL(), opciones: o, en: destino)
+        for pagina in [0, 2] {
+            let px = try renderizar(destino, pagina: pagina)
+            #expect(!px.hayTinta(x: 0...(px.ancho - 1), y: 0...(px.alto - 1)), "página \(pagina + 1)")
+        }
+        let px = try renderizar(destino, pagina: 1)
+        #expect(px.hayTinta(x: 0...(px.ancho - 1), y: 0...(px.alto - 1)))
+
+        o.pagina = 3
+        #expect(throws: ErrorFirma.paginaFueraDeRango(4, total: 3)) {
+            try Firmar.firmar(origen, firma: try firmaL(), opciones: o, en: carpeta.appendingPathComponent("x.pdf"))
+        }
+        #expect(!FileManager.default.fileExists(atPath: carpeta.appendingPathComponent("x.pdf").path))
+    }
+
+    /// Siempre en una carpeta temporal: nunca toca la firma real del usuario.
+    @Test func guardaYBorraLaFirma() throws {
+        let almacen = AlmacenFirma(carpeta: try carpetaTemporal().appendingPathComponent("Firma"))
+        #expect(almacen.cargar() == nil)
+        let firma = try firmaL()
+        try almacen.guardar(firma)
+        #expect(almacen.cargar() == firma)
+        let atributos = try FileManager.default.attributesOfItem(atPath: almacen.archivo.path)
+        #expect((atributos[.posixPermissions] as? Int) == 0o600)
+        let otra = try #require(Firma(dibujo: [[CGPoint(x: 0, y: 0), CGPoint(x: 50, y: 20)]]))
+        try almacen.guardar(otra)
+        #expect(almacen.cargar() == otra)
+        try almacen.borrar()
+        #expect(almacen.cargar() == nil)
+        try almacen.borrar()
+    }
+}

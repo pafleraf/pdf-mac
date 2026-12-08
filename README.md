@@ -46,7 +46,7 @@ forma redondeada; así sale del mismo tamaño que los iconos del sistema.
 1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
 2. Compresión: perfiles fijos, Personalizado y analizador **hechos**; falta probar con PDF reales.
 3. Conversiones: PDF↔imagen y OCR **hechos**; falta Office↔PDF, que va al final.
-4. Extras: marca de agua, numeración, contraseñas y PDF/A **hechas**; falta la firma.
+4. Extras: marca de agua, numeración, contraseñas, PDF/A y firma. **Hecho.**
 
 ## Corpus de prueba
 
@@ -468,3 +468,47 @@ principal.
 
 Sin verificar a mano: el aviso naranja de texto perdido y el caso sin veraPDF
 (los cubren las pruebas).
+
+## Fase 4: firma (8-dic-2026, cuarta parte)
+
+«Firmar» pone en una página una firma dibujada a mano con el ratón o el
+trackpad. Es una imagen de la firma, sin certificado digital: no sirve donde
+se pida firma electrónica con certificado. La copia lleva «-firmado» y, si el
+PDF ya tenía una firma digital, la pierde, porque el archivo se reescribe.
+
+- **Dibujo.** Se dibuja una vez en un lienzo y se guarda como trazos
+  (`Firma`), ajustados a su propia caja. El grosor va en la misma unidad, así
+  que la firma se ve igual a cualquier tamaño. Un toque suelto (el punto de
+  una i) se dibuja como un círculo. Los trazos se suavizan con curvas por los
+  puntos medios.
+- **Guardado.** Una sola firma, en
+  `~/Library/Application Support/local.pdfmac.app/Firma/firma.json`, con
+  permisos 0600 (carpeta 0700). «Dibujar otra» la sustituye y «Borrar firma»
+  la quita, con confirmación.
+- **Colocación.** Se elige página, tamaño (10–80 % del ancho) y color (negro o
+  azul). La firma se arrastra sobre la vista previa o se pone con un clic. La
+  vista previa dibuja el mismo contorno que irá al PDF (`Firmar.marco` y
+  `Firma.camino`), y el marco nunca se sale de la página.
+- **En el PDF.** Va como contorno vectorial en la capa de página (la misma de
+  la marca de agua), así que el contenido original no se toca. Después de
+  guardar se comprueba que la página firmada cambió.
+
+Las pruebas (`PruebasFirma`) dibujan una «L» y comprueban que sale derecha y
+en su sitio con giros de 0, 90, 180 y 270 grados y caja de recorte
+desplazada. Para asegurar que la prueba sirve, se quitó a propósito el volteo
+vertical: falló en los cuatro giros. La firma de las pruebas se guarda en una
+carpeta temporal, nunca en la real.
+
+### Verificado en la app
+
+- Dibujar con el ratón: trazos, raya y un punto suelto. «Guardar firma» la
+  muestra en miniatura y crea `firma.json` con permisos 0600.
+- Arrastrar la firma, pasar a azul y a la página 2: la copia
+  `01-texto-firmado.pdf` tiene la firma en la página 2, en el mismo sitio que
+  en la vista previa. La página 1 queda limpia, las 12 páginas siguen y el
+  texto es idéntico.
+- «Borrar firma» pide confirmación y borra el archivo.
+
+Sin verificar a mano: dibujar con el trackpad (con el ratón simulado sí
+funciona; en segundo plano el lienzo no recibe los trazos, hay que tener la
+ventana delante).

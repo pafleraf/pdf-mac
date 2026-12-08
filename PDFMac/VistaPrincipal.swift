@@ -24,7 +24,7 @@ struct VistaPrincipal: View {
                     case .numerar: VistaNumerar()
                     case .proteger: VistaContrasena()
                     case .pdfA: VistaPDFA()
-                    case .firmar: Text("Llegará más adelante en la fase \(herramienta.fase).")
+                    case .firmar: VistaFirmar()
                     }
                 }
         }
