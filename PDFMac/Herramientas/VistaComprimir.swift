@@ -163,6 +163,10 @@ struct VistaComprimir: View {
             }
             Text("Se aplica siempre, aunque la imagen ya esté cerca de esa resolución o sea JPEG.")
                 .font(.callout).foregroundStyle(.secondary)
+            if personalizados.color != .sinCambiar {
+                Text("Cambiar el color tarda más con muchas fotos: Ghostscript convierte cada píxel antes de reducir la imagen (unos 12 s con 35 MB de fotos del móvil).")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
     }
 

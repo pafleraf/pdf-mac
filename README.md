@@ -123,7 +123,7 @@ comprobó una a una (Ghostscript ignora en silencio una opción mal escrita).
 
 | Perfil | Imágenes | JPEG | Color |
 |---|---|---|---|
-| Pantalla | 150 ppp, bicúbico | QFactor 0,76 (el de /ebook) | a sRGB |
+| Pantalla | 150 ppp, bicúbico | QFactor 0,76 (el de /ebook) | a sRGB solo si hay imágenes CMYK (ver «Velocidad de Pantalla») |
 | Impresión | 300 ppp, bicúbico | QFactor 0,15 (el de /prepress) | sin convertir (CMYK se queda) |
 | Sin pérdida | sin remuestrear; JPEG tal cual, el resto Flate | no recomprime | sin convertir |
 
@@ -570,3 +570,49 @@ documentos hechos en Microsoft Office no está comprobada.
 
 Sin verificar: documentos reales hechos con Word, Excel o PowerPoint, y uno
 con contraseña (LibreOffice no deja crearlo desde la línea de órdenes).
+
+## Velocidad de Pantalla y Personalizado (8-dic-2026)
+
+«Probar perfiles» tardaba unos 16 s con `02-fotos-movil`. Medido perfil a
+perfil con Ghostscript:
+
+| Archivo | Pantalla | Impresión | Sin pérdida | Personalizado (por defecto) |
+|---|---|---|---|---|
+| 02-fotos-movil | 12,9 s | 1,0 s | 1,1 s | 0,8 s |
+| 03-escaneado-gris | 5,5 s | 0,3 s | 0,4 s | 0,2 s |
+| 04-mixto | 3,3 s | 0,8 s | 3,6 s | 0,4 s |
+
+La causa es convertir los colores (`/sRGB` o `/Gray`). Las imágenes llevan
+perfil de color (ICC) y Ghostscript las convierte píxel a píxel a tamaño
+completo, antes de reducirlas: unos 0,15 s por megapíxel (73 MP en
+`02-fotos-movil`). Pantalla con el color sin convertir tarda 1,1 s.
+
+Convertir apenas reduce, salvo con CMYK:
+
+| Archivo | Sin convertir | A sRGB |
+|---|---|---|
+| 02-fotos-movil | 187 KB | 179 KB |
+| 03-escaneado-gris | 1.031 KB | 1.072 KB |
+| 04-mixto | 206 KB | 198 KB |
+| 05-cmyk-imprenta | 164 KB | 89 KB |
+
+Cambio: Pantalla solo pasa a sRGB si el analizador encuentra imágenes CMYK (u
+otros espacios de color de imprenta). Si no puede analizar el archivo,
+convierte, como antes. Con un PDF de texto sin imágenes pierde unos 5 KB
+(48 → 53 KB en `01-texto`).
+
+Descartado:
+- `-dUseFastColor`: solo ahorra un tercio y se salta los perfiles de color.
+- Dos pasadas (reducir sin pérdida y luego convertir): más rápido, pero en la
+  segunda pasada Ghostscript no vuelve a elegir JPEG y el PDF de fotos sale
+  de 4,1 MB en vez de 179 KB.
+- Recomprimir siempre los JPEG (`-dPassThroughJPEGImages=false`): no ayuda.
+  Con un PDF de JPEG ya a 150 ppp, el archivo crece igual que antes con sRGB.
+
+Personalizado sigue convirtiendo si se elige color «RGB» o «Escala de grises»,
+porque es lo que se pide. Debajo del selector hay una nota que avisa de que
+tarda más con muchas fotos.
+
+Verificado en la app con `02-fotos-movil`: con Personalizado sin cambiar el
+color, «Probar perfiles» termina en menos de 5 s (antes, unos 16). Con
+Personalizado en escala de grises tarda unos 15 s, por esa conversión.

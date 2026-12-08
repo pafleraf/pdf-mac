@@ -49,6 +49,31 @@ private func crearPDFConImagen(en carpeta: URL, nombre: String = "imagen.pdf", p
     return url
 }
 
+/// PDF con una imagen CMYK (como las de imprenta), con grano para que pese.
+private func crearPDFConImagenCMYK(en carpeta: URL, lado: Int = 1200) throws -> URL {
+    let url = carpeta.appendingPathComponent("cmyk.pdf")
+    var caja = CGRect(x: 0, y: 0, width: 300, height: 400)
+    let ctx = try #require(CGContext(url as CFURL, mediaBox: &caja, nil))
+    var bytes = [UInt8](repeating: 0, count: lado * lado * 4)
+    for i in stride(from: 0, to: bytes.count, by: 4) {
+        bytes[i] = UInt8.random(in: 0...255)
+        bytes[i + 1] = UInt8.random(in: 100...160)
+        bytes[i + 2] = UInt8.random(in: 0...60)
+        bytes[i + 3] = UInt8.random(in: 0...30)
+    }
+    let espacio = try #require(CGColorSpace(name: CGColorSpace.genericCMYK))
+    let imagen = try #require(CGImage(
+        width: lado, height: lado, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: lado * 4,
+        space: espacio, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+        provider: CGDataProvider(data: CFDataCreate(nil, bytes, bytes.count)!)!, decode: nil,
+        shouldInterpolate: true, intent: .defaultIntent))
+    ctx.beginPDFPage(nil)
+    ctx.draw(imagen, in: CGRect(x: 50, y: 150, width: 200, height: 200))
+    ctx.endPDFPage()
+    ctx.closePDF()
+    return url
+}
+
 private func textos(_ url: URL) throws -> [String] {
     let documento = try #require(PDFDocument(url: url))
     return (0..<documento.pageCount).map {
@@ -57,6 +82,26 @@ private func textos(_ url: URL) throws -> [String] {
 }
 
 @Suite(.serialized) struct PruebasCompresion {
+    /// Pantalla solo pasa a sRGB los PDF con imágenes CMYK: con fotos con
+    /// perfil de color no gana nada y tarda diez veces más.
+    @Test func pantallaConvierteColorSoloConCMYK() async throws {
+        let dir = try carpeta()
+        let rgb = try crearPDFConImagen(en: dir, paginas: 1, lado: 600)
+        let cmyk = try crearPDFConImagenCMYK(en: dir)
+        #expect(try Analizador.analizar(cmyk).imagenes.map(\.color) == [.cmyk])
+
+        #expect(PerfilCompresion.pantalla.argumentos(para: rgb).last == "-dColorConversionStrategy=/LeaveColorUnchanged")
+        #expect(PerfilCompresion.pantalla.argumentos(para: cmyk).last == "-dColorConversionStrategy=/sRGB")
+        #expect(PerfilCompresion.impresion.argumentos(para: cmyk) == PerfilCompresion.impresion.argumentos)
+        // Si no se puede analizar, se convierte, como antes.
+        #expect(PerfilCompresion.tieneImagenesDeImprenta(dir.appendingPathComponent("no-existe.pdf")))
+
+        let r = try await Compresor.comprimir(cmyk, perfil: .pantalla, en: dir.appendingPathComponent("c.pdf"))
+        let destino = try #require(r.destino)
+        let colores = try Analizador.analizar(destino).imagenes.map(\.color)
+        #expect(!colores.isEmpty && !colores.contains(.cmyk), "\(colores)")
+    }
+
     @Test(arguments: [PerfilCompresion.pantalla, .impresion])
     func comprimeYConservaLoImportante(perfil: PerfilCompresion) async throws {
         let dir = try carpeta()
@@ -106,7 +151,8 @@ private func textos(_ url: URL) throws -> [String] {
 
     @Test func conservaMarcadores() async throws {
         let dir = try carpeta()
-        let base = try crearPDFConImagen(en: dir, paginas: 3, lado: 400)
+        // Imágenes grandes, para que Pantalla tenga algo que reducir y guarde.
+        let base = try crearPDFConImagen(en: dir, paginas: 3, lado: 1200)
         let marca = dir.appendingPathComponent("marca.ps")
         try Data("[/Title (Capítulo) /Page 2 /OUT pdfmark\n".utf8).write(to: marca)
         let origen = dir.appendingPathComponent("con-marcador.pdf")

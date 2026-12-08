@@ -6,6 +6,12 @@ import PDFKit
 protocol AjustesGhostscript: Sendable {
     var argumentos: [String] { get }
     var parametrosDistiller: String { get }
+    /// Los argumentos para un archivo concreto. Por defecto, los de siempre.
+    func argumentos(para origen: URL) -> [String]
+}
+
+extension AjustesGhostscript {
+    func argumentos(para origen: URL) -> [String] { argumentos }
 }
 
 /// Perfiles de compresión. Los parámetros salen de medir el corpus
@@ -28,17 +34,18 @@ enum PerfilCompresion: String, CaseIterable, Identifiable, AjustesGhostscript {
 
     var descripcion: String {
         switch self {
-        case .pantalla: "Lo más pequeño posible para ver en el ordenador o el móvil y enviar por correo. Imágenes a 150 ppp."
+        case .pantalla: "Lo más pequeño posible para ver en el ordenador o el móvil y enviar por correo. Imágenes a 150 ppp; los colores de imprenta (CMYK) se pasan a RGB."
         case .impresion: "Para imprimir con buena calidad. Imágenes a 300 ppp y colores sin convertir."
         case .sinPerdida: "No toca las imágenes: solo reorganiza y comprime mejor el archivo. Ahorra poco."
         }
     }
 
-    /// Opciones de Ghostscript propias de cada perfil.
+    /// Opciones de Ghostscript propias de cada perfil. En Pantalla, las de un
+    /// PDF sin imágenes CMYK (ver `argumentos(para:)`).
     var argumentos: [String] {
         switch self {
         case .pantalla:
-            Self.remuestreo(color: 150, mono: 300) + ["-dColorConversionStrategy=/sRGB"]
+            Self.remuestreo(color: 150, mono: 300) + ["-dColorConversionStrategy=/LeaveColorUnchanged"]
         case .impresion:
             Self.remuestreo(color: 300, mono: 600) + ["-dColorConversionStrategy=/LeaveColorUnchanged"]
         case .sinPerdida:
@@ -51,6 +58,21 @@ enum PerfilCompresion: String, CaseIterable, Identifiable, AjustesGhostscript {
                 "-dColorConversionStrategy=/LeaveColorUnchanged",
             ]
         }
+    }
+
+    /// Pantalla pasa los colores a sRGB solo si hay imágenes CMYK (o de otros
+    /// espacios de imprenta): ahí el archivo queda en la mitad. Con fotos con
+    /// perfil de color no gana nada y Ghostscript tarda mucho, porque convierte
+    /// píxel a píxel antes de reducir (12,9 s frente a 1,1 en 02-fotos-movil).
+    func argumentos(para origen: URL) -> [String] {
+        guard self == .pantalla, Self.tieneImagenesDeImprenta(origen) else { return argumentos }
+        return Self.remuestreo(color: 150, mono: 300) + ["-dColorConversionStrategy=/sRGB"]
+    }
+
+    /// Si el analizador no puede leerlo, se convierte, como antes.
+    static func tieneImagenesDeImprenta(_ url: URL) -> Bool {
+        guard let analisis = try? Analizador.analizar(url) else { return true }
+        return analisis.imagenes.contains { $0.color == .cmyk || $0.color == .otro }
     }
 
     /// Parámetros que solo se pueden fijar con PostScript (`-c ... setdistillerparams`).
@@ -162,7 +184,7 @@ enum Compresor {
         defer { try? FileManager.default.removeItem(at: carpetaTemporal) }
         let temporal = carpetaTemporal.appendingPathComponent("\(UUID().uuidString).pdf")
 
-        let argumentos = argumentosComunes + perfil.argumentos + [
+        let argumentos = argumentosComunes + perfil.argumentos(para: origen) + [
             "-sOutputFile=\(temporal.path)",
             "-c", perfil.parametrosDistiller,
             "-f", origen.path,

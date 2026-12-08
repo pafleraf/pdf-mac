@@ -22,7 +22,8 @@ import Testing
     }
 
     @Test func pantalla() {
-        #expect(PerfilCompresion.pantalla.argumentos == Self.remuestreo150 + ["-dColorConversionStrategy=/sRGB"])
+        // Sin imágenes CMYK, el color se deja como está; con ellas, a sRGB.
+        #expect(PerfilCompresion.pantalla.argumentos == Self.remuestreo150 + ["-dColorConversionStrategy=/LeaveColorUnchanged"])
         #expect(PerfilCompresion.pantalla.parametrosDistiller == Self.jpeg("0.76", "[2 1 1 2]"))
     }
 
