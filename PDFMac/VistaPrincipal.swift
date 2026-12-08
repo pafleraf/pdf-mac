@@ -23,7 +23,8 @@ struct VistaPrincipal: View {
                     case .marcaDeAgua: VistaMarcaDeAgua()
                     case .numerar: VistaNumerar()
                     case .proteger: VistaContrasena()
-                    case .firmar, .pdfA: Text("Llegará más adelante en la fase \(herramienta.fase).")
+                    case .pdfA: VistaPDFA()
+                    case .firmar: Text("Llegará más adelante en la fase \(herramienta.fase).")
                     }
                 }
         }

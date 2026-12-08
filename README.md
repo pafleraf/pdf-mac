@@ -7,11 +7,13 @@ todo en local: ningún archivo sale del ordenador. Uso personal y del entorno ce
 - Motor de compresión: Ghostscript (`brew install ghostscript`). Licencia AGPL:
   válida para este uso; si se reparte la app, hay que ofrecer también el código.
 - Contraseñas: qpdf (`brew install qpdf`), licencia Apache 2.0.
+- Validación de PDF/A: veraPDF (`brew install verapdf`, trae Java; unos 410 MB
+  entre los dos). Opcional: sin él la app convierte, pero no valida.
 
 ## Puesta en marcha
 
 ```sh
-brew install ghostscript qpdf xcodegen
+brew install ghostscript qpdf verapdf xcodegen
 xcodegen generate                 # crea PDFMac.xcodeproj a partir de project.yml
 open PDFMac.xcodeproj             # o compilar y probar desde terminal:
 xcodebuild test -project PDFMac.xcodeproj -scheme PDFMac -destination 'platform=macOS,arch=arm64' -derivedDataPath build
@@ -44,7 +46,7 @@ forma redondeada; así sale del mismo tamaño que los iconos del sistema.
 1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
 2. Compresión: perfiles fijos, Personalizado y analizador **hechos**; falta probar con PDF reales.
 3. Conversiones: PDF↔imagen y OCR **hechos**; falta Office↔PDF, que va al final.
-4. Extras: marca de agua, numeración y contraseñas **hechas**; faltan firma y PDF/A.
+4. Extras: marca de agua, numeración, contraseñas y PDF/A **hechas**; falta la firma.
 
 ## Corpus de prueba
 
@@ -412,3 +414,57 @@ incorrecta sin dejar archivos, y que índice, título y texto se conservan.
 Sin verificar a mano: escribir contraseñas en la app (proteger y quitar) y
 abrir en Vista Previa un PDF protegido por la app. La herramienta de control
 no puede escribir en campos de contraseña; esos casos los cubren las pruebas.
+
+## Fase 4: PDF/A (8-dic-2026, tercera parte)
+
+«Convertir a PDF/A» guarda una copia en PDF/A-2b con «-pdfa» junto al original.
+Solo nivel 2b: en PDF/A-1 Ghostscript convierte en imagen las páginas con
+transparencia (una con marca de agua pasaba de 39 a 116 MB y perdía el texto).
+
+Cómo se hace:
+1. **Reparar el texto.** En modo PDF/A, Ghostscript convierte las fuentes
+   TrueType en fuentes CID y solo conserva la relación con las letras si el
+   original traía una tabla ToUnicode. Los PDF de macOS (Quartz) no la traen:
+   sin arreglo, el resultado se veía igual pero el texto ya no se podía buscar
+   ni copiar (de 37.322 caracteres quedaban 11). Antes de convertir, qpdf
+   añade esa tabla a las fuentes simples que no la tienen, solo con
+   codificaciones conocidas (Mac y WinAnsi; las TrueType sin codificación de
+   Quartz usan la de Mac). Si con la tabla PDFKit no lee exactamente el mismo
+   texto que en el original, se descarta y se convierte el original.
+2. **Ghostscript sin tocar los colores**, para que las fotos JPEG pasen tal
+   cual. Las imágenes que no eran JPEG se guardan sin pérdida (Flate): por
+   defecto Ghostscript las volvía a comprimir en JPEG (`04-mixto`: de 38,9 a
+   1,9 MB). Por eso el resultado puede ocupar más que el original.
+3. **Validar con veraPDF** (perfil 2b fijo). Si no cumple, normalmente por
+   colores CMYK o RGB de dispositivo que no casan con el perfil sRGB, se repite
+   pasando los colores a RGB. Si tampoco cumple, no se guarda nada. Sin veraPDF
+   se pasa directamente a RGB y el resultado sale marcado «sin validar», con
+   una comprobación básica (versión, metadatos PDF/A y perfil de color).
+4. **Comprobar** que tiene las mismas páginas y comparar el texto con el del
+   original. Si se ha perdido texto, se guarda igualmente pero con un aviso en
+   naranja que dice cuántos caracteres.
+
+Medido con veraPDF (todos cumplen 2b) y comparando el texto con PDFKit:
+- Corpus, PDF hechos con la app (marca, numeración, OCR) y cuatro PDF de
+  iconos del sistema: texto idéntico. Las fotos del móvil quedan en el mismo
+  tamaño (35 MB): los JPEG no se tocan.
+- PDF grandes del sistema: idénticos dos de cuatro. En los otros se pierde la
+  ligadura «ff» (82 de 583.000 caracteres) y un 1 % del texto de un PDF en
+  chino. Ghostscript sin PDF/A ya pierde parte de eso, así que la compresión
+  también lo hace.
+
+Ghostscript con `-dPDFACompatibilityPolicy=1` quita en silencio lo que PDF/A no
+permite (JavaScript, por ejemplo). veraPDF garantiza que el resultado cumple,
+no que conserve todo; las comprobaciones de páginas y texto cubren lo
+principal.
+
+### Verificado en la app
+
+- `01-texto` (12 páginas): «cumple PDF/A-2b según veraPDF», 56 KB. El texto
+  que extrae PDFKit es idéntico al del original.
+- Un PDF con color CMYK de dispositivo: el primer intento no cumple y la app
+  repite pasando a RGB; el mensaje lo dice («Los colores se han pasado a RGB»).
+- Durante la conversión se ven los pasos («Validando con veraPDF…»).
+
+Sin verificar a mano: el aviso naranja de texto perdido y el caso sin veraPDF
+(los cubren las pruebas).

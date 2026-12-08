@@ -83,10 +83,10 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// De la fase 4 faltan la firma y PDF/A.
+    /// De la fase 4 falta la firma.
     var disponible: Bool {
         switch self {
-        case .firmar, .pdfA: false
+        case .firmar: false
         default: true
         }
     }

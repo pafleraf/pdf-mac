@@ -66,6 +66,8 @@ enum EstadoTarea: Equatable {
     case listo
     case trabajando
     case hecho(mensaje: String, archivos: [URL])
+    /// Se guardó, pero con algo que conviene saber.
+    case hechoConAviso(mensaje: String, archivos: [URL])
     case fallo(String)
 }
 
@@ -86,6 +88,14 @@ struct AvisoTarea: View {
             HStack {
                 Label(mensaje, systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
+                Spacer()
+                Button("Mostrar en el Finder") { Dialogos.mostrarEnFinder(archivos) }
+            }
+        case let .hechoConAviso(mensaje, archivos):
+            HStack {
+                Label(mensaje, systemImage: "exclamationmark.circle.fill")
+                    .foregroundStyle(.orange)
+                    .textSelection(.enabled)
                 Spacer()
                 Button("Mostrar en el Finder") { Dialogos.mostrarEnFinder(archivos) }
             }

@@ -240,7 +240,7 @@ enum Compresor {
 
     /// Carpeta temporal en el mismo disco que el destino (para poder mover sin
     /// copiar) y sin «%» en la ruta. Si no, la temporal del sistema.
-    private static func carpetaTemporal(junto destino: URL) throws -> URL {
+    static func carpetaTemporal(junto destino: URL) throws -> URL {
         let gestor = FileManager.default
         if let cerca = try? gestor.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                        appropriateFor: destino, create: true),
