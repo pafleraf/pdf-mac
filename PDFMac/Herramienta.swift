@@ -11,6 +11,11 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case pdfAImagen
     case imagenAPDF
     case ocr
+    case marcaDeAgua
+    case numerar
+    case proteger
+    case firmar
+    case pdfA
 
     var id: String { rawValue }
 
@@ -24,6 +29,11 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAImagen: "PDF a imagen"
         case .imagenAPDF: "Imagen a PDF"
         case .ocr: "Reconocer texto (OCR)"
+        case .marcaDeAgua: "Marca de agua"
+        case .numerar: "Numerar páginas"
+        case .proteger: "Proteger con contraseña"
+        case .firmar: "Firmar"
+        case .pdfA: "Convertir a PDF/A"
         }
     }
 
@@ -37,6 +47,11 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAImagen: "Exporta cada página como JPG o PNG."
         case .imagenAPDF: "Convierte fotos o escaneos en un PDF."
         case .ocr: "Hace buscable y copiable el texto de un escaneo."
+        case .marcaDeAgua: "Pone un texto como «CONFIDENCIAL» en todas las páginas."
+        case .numerar: "Añade el número de página donde elijas."
+        case .proteger: "Pide contraseña para abrir o limita permisos."
+        case .firmar: "Añade tu firma en la página."
+        case .pdfA: "Formato de archivo para guardar a largo plazo."
         }
     }
 
@@ -51,6 +66,11 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAImagen: "photo"
         case .imagenAPDF: "photo.on.rectangle"
         case .ocr: "text.viewfinder"
+        case .marcaDeAgua: "drop.halffull"
+        case .numerar: "number"
+        case .proteger: "lock"
+        case .firmar: "signature"
+        case .pdfA: "archivebox"
         }
     }
 
@@ -59,9 +79,15 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
         case .pdfAImagen, .imagenAPDF, .ocr: 3
+        case .marcaDeAgua, .numerar, .proteger, .firmar, .pdfA: 4
         }
     }
 
-    /// Todas las previstas hasta la fase 3 funcionan.
-    var disponible: Bool { true }
+    /// De la fase 4 de momento están la marca de agua y la numeración.
+    var disponible: Bool {
+        switch self {
+        case .proteger, .firmar, .pdfA: false
+        default: true
+        }
+    }
 }

@@ -20,6 +20,9 @@ struct VistaPrincipal: View {
                     case .pdfAImagen: VistaPDFAImagen()
                     case .imagenAPDF: VistaImagenAPDF()
                     case .ocr: VistaOCR()
+                    case .marcaDeAgua: VistaMarcaDeAgua()
+                    case .numerar: VistaNumerar()
+                    case .proteger, .firmar, .pdfA: Text("Llegará más adelante en la fase \(herramienta.fase).")
                     }
                 }
         }

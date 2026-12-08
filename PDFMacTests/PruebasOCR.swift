@@ -133,7 +133,9 @@ private func mismosPixeles(_ a: PDFPage, _ b: PDFPage) throws -> Bool {
         #expect(texto.contains("metotrexato"))
         try comprobarPosiciones(documento)
         // La capa es invisible: la página se ve igual.
-        let original = try #require(PDFDocument(url: origen)?.page(at: 0))
+        // Se retiene el documento: dibujar una página sin su documento no está admitido.
+        let documentoOriginal = try #require(PDFDocument(url: origen))
+        let original = try #require(documentoOriginal.page(at: 0))
         #expect(try mismosPixeles(original, try #require(documento.page(at: 0))))
         // El JPEG sigue siendo el mismo.
         let antes = try Analizador.analizar(origen).imagenes
@@ -169,7 +171,9 @@ private func mismosPixeles(_ a: PDFPage, _ b: PDFPage) throws -> Bool {
         try await Reconocedor.reconocer(origen, en: destino)
         let documento = try #require(PDFDocument(url: destino))
         try comprobarPosiciones(documento, recorte: CGPoint(x: 30, y: 40))
-        let original = try #require(PDFDocument(url: origen)?.page(at: 0))
+        // Se retiene el documento: dibujar una página sin su documento no está admitido.
+        let documentoOriginal = try #require(PDFDocument(url: origen))
+        let original = try #require(documentoOriginal.page(at: 0))
         #expect(try mismosPixeles(original, try #require(documento.page(at: 0))))
     }
 

@@ -38,7 +38,7 @@ El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a gen
 1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
 2. Compresión: perfiles fijos, Personalizado y analizador **hechos**; falta probar con PDF reales.
 3. Conversiones: PDF↔imagen y OCR **hechos**; falta Office↔PDF, que va al final.
-4. Extras: marca de agua, numeración, contraseñas, firma, PDF/A.
+4. Extras: marca de agua y numeración **hechas**; faltan contraseñas, firma y PDF/A.
 
 ## Corpus de prueba
 
@@ -311,3 +311,44 @@ a 1,6 MB con Ghostscript a 150 ppp y el texto se sigue buscando igual.
 
 Sin verificar: escaneos reales (torcidos, con manchas, a dos columnas), letra
 manuscrita, tablas e idiomas distintos de español e inglés.
+
+## Fase 4: marca de agua y numeración (8-dic-2026, primera parte)
+
+Las dos usan la misma capa que el OCR, ahora en `PDFMac/CapaPagina.swift`
+(`DocumentoConCapas`): se dibuja encima del contenido sin tocarlo y se
+conservan imágenes, marcadores, título y enlaces. Cada dibujo trabaja en la
+página tal como se ve, así que las posiciones salen bien con cualquier giro
+(0, 90, 180 y 270, con pruebas) y con la caja de recorte desplazada.
+
+- **Marca de agua**: texto en todas las páginas, gris, rojo o azul, opacidad
+  del 10 al 100 %, en diagonal (de abajo a la izquierda a arriba a la derecha)
+  u horizontal, en tres tamaños. Va en el centro.
+- **Numeración**: seis posiciones a 1 cm del borde, formatos «3», «Página 3»,
+  «Página 3 de 12» y «3 / 12», tamaño de 8 a 24 pt, primer número y página
+  desde la que se empieza (la portada no cuenta para el total).
+- Ambas tienen vista previa de la página, que se rehace al cambiar un ajuste.
+  Una prueba comprueba que la vista previa y el archivo guardado coinciden.
+- Se guarda una copia junto al original con «-marca» o «-numerado».
+
+Decisiones:
+- Se dibujan como contornos de letra, no como texto. Así no aparecen al
+  buscar o copiar, no hay que incrustar fuentes y un escaneo numerado o con
+  marca sigue contando como «sin texto» para el OCR. Aun así es mejor pasar el
+  OCR antes: la marca encima de las letras empeora el reconocimiento.
+- La opacidad es transparencia de PDF; se ve bien en PDFKit y en Ghostscript.
+  La transparencia no está permitida en PDF/A-1, lo que habrá que tener en
+  cuenta en la herramienta de PDF/A.
+- Al guardar se dibuja la primera página marcada en pequeño y se compara con
+  el original: si no cambia nada, se borra la copia y se avisa.
+
+### Verificado en la app
+
+- Marca «BORRADOR» horizontal en `04-mixto`: la vista previa cambia al
+  cambiar texto y dirección; el archivo, dibujado con Ghostscript, lleva la
+  marca translúcida sobre la foto y el gráfico.
+- Numeración de un escaneo girado (/Rotate 90): el número sale abajo en el
+  centro y derecho, en la vista previa y en el archivo.
+
+Sin verificar a mano: posiciones arriba y a la izquierda/derecha, formatos con
+total, empezar en otra página y los colores rojo y azul (las pruebas cubren
+posiciones, giros, cuentas y la opacidad).

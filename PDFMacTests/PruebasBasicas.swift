@@ -5,7 +5,7 @@ import Testing
     for herramienta in Herramienta.allCases {
         #expect(!herramienta.nombre.isEmpty)
         #expect(!herramienta.descripcion.isEmpty)
-        #expect((1...3).contains(herramienta.fase))
+        #expect((1...4).contains(herramienta.fase))
     }
 }
 
