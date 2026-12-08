@@ -25,6 +25,7 @@ El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a gen
 | `PDFMac/` | Código de la app |
 | `PDFMac/OperacionesPDF.swift` | Unir, dividir y aplicar un plan de páginas (reordenar, borrar, girar) |
 | `PDFMac/Rangos.swift` | Interpreta rangos como «1-3, 5, 8-» |
+| `PDFMac/Compresor.swift` | Perfiles de compresión y comprobaciones del resultado |
 | `PDFMac/Herramientas/` | Una vista por herramienta; Rotar y Organizar comparten `VistaPaginas` |
 | `PDFMacTests/` | Pruebas (Swift Testing) |
 | `scripts/generar-corpus.swift` | Crea los PDF de prueba en `pruebas/corpus/generados/` |
@@ -35,7 +36,7 @@ El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a gen
 
 0. Preparación: proyecto, pruebas, corpus y línea base. **Hecho.**
 1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
-2. Compresión: analizador, perfiles Pantalla / Impresión / Sin pérdida / Personalizado.
+2. Compresión: perfiles Pantalla / Impresión / Sin pérdida **hechos**; faltan Personalizado y el analizador.
 3. Conversiones: PDF↔imagen, OCR con Vision. Office↔PDF al final.
 4. Extras: marca de agua, numeración, contraseñas, firma, PDF/A.
 
@@ -103,3 +104,50 @@ Comprobado a mano en la app: dividir por rangos, unir dos archivos, girar todo
 el documento y organizar con los botones (girar, mover, borrar). **Sin comprobar:**
 reordenar arrastrando miniaturas en Organizar y arrastrando filas en Unir; los
 arrastres simulados no hicieron efecto y no se sabe si el fallo es de la app.
+
+## Fase 2: compresión (8-dic-2026, primera parte)
+
+Perfiles propios en lugar de los predefinidos de Ghostscript. Cada opción se
+comprobó una a una (Ghostscript ignora en silencio una opción mal escrita).
+
+| Perfil | Imágenes | JPEG | Color |
+|---|---|---|---|
+| Pantalla | 150 ppp, bicúbico | QFactor 0,76 (el de /ebook) | a sRGB |
+| Impresión | 300 ppp, bicúbico | QFactor 0,15 (el de /prepress) | sin convertir (CMYK se queda) |
+| Sin pérdida | sin remuestrear; JPEG tal cual, el resto Flate | no recomprime | sin convertir |
+
+Todos: PDF 1.7, sin girar páginas, todas las fuentes incrustadas (también las
+14 estándar, que /screen y /ebook dejan fuera) e imágenes repetidas una sola vez.
+
+Reducción sobre el corpus:
+
+| Archivo | Original | Pantalla | Impresión | Sin pérdida |
+|---|---|---|---|---|
+| 01-texto | 0,06 MB | 30 % | 23 % | 23 % |
+| 02-fotos-movil | 33,6 MB | 100 % (0,17 MB) | 86 % | 0 % (no se guarda) |
+| 03-escaneado-gris | 2,05 MB | 51 % | crece: no se guarda | 14 % |
+| 04-mixto | 37,1 MB | 100 % (0,19 MB) | 74 % | 30 % |
+| 05-cmyk-imprenta | 15,4 MB | 100 % (0,08 MB) | 74 % | 10 % |
+
+Calidad (provisional: el corpus es sintético y borroso):
+- Texto escaneado con Pantalla: se lee bien y conserva las tildes, cosa que
+  /screen no hacía. A 120 ppp ya se ve borroso; por eso 150.
+- Sin pérdida: las imágenes salen idénticas píxel a píxel. El texto y los
+  gráficos cambian en algunos píxeles de borde (0,1-0,5 %), igual que con
+  cualquier paso por Ghostscript; a simple vista no se distingue.
+- La calidad JPEG de Pantalla no se ha podido juzgar con fotos de verdad.
+
+Comprobaciones del resultado (cada una con su prueba):
+- Antes: PDFKit tiene que poder abrir el original (si no, ni se llama a
+  Ghostscript). No se usa `-dPDFSTOPONERROR`: rechaza PDF con la tabla xref
+  rota que Ghostscript repara bien.
+- Después: que se abra, tenga las mismas páginas y empiece por `%PDF-1.7`.
+- Si no baja al menos un 1 %, no se guarda y se avisa.
+- Ghostscript escribe en una ruta temporal: con «%» en la ruta de salida falla
+  (lo toma como plantilla de número de página), aunque se escape.
+- Cancelar termina Ghostscript y no deja archivos a medias.
+- Se conservan título y marcadores. Los PDF con contraseña de propietario
+  (permisos) se comprimen y el resultado sale **sin esas restricciones**.
+
+Pendiente: perfil Personalizado, analizador (qué ocupa cada cosa del PDF) y
+probar con PDF reales en `pruebas/corpus/propios/`.

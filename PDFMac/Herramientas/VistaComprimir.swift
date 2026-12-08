@@ -1,0 +1,206 @@
+import SwiftUI
+
+struct VistaComprimir: View {
+    private enum Estado: Equatable {
+        case pendiente
+        case comprimiendo
+        case hecho(ResultadoCompresion)
+        case fallo(String)
+    }
+
+    private struct Entrada: Identifiable {
+        let id = UUID()
+        let url: URL
+        let tamano: Int64
+        var estado = Estado.pendiente
+    }
+
+    @State private var entradas: [Entrada] = []
+    @State private var seleccion: Set<Entrada.ID> = []
+    @AppStorage("perfilCompresion") private var perfil = PerfilCompresion.pantalla
+    @State private var tarea: Task<Void, Never>?
+    @State private var aviso: String?
+
+    private var trabajando: Bool { tarea != nil }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if entradas.isEmpty {
+                ZonaSoltar(texto: "Elige los PDF que quieres comprimir") { anadir(Dialogos.elegirPDF(varios: true)) }
+            } else {
+                lista
+            }
+            Divider()
+            selectorPerfil
+            Divider()
+            barraInferior
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard !trabajando else { return false }
+            anadir(soloPDF(urls))
+            return true
+        }
+        .navigationTitle("Comprimir PDF")
+        .toolbar {
+            ToolbarItemGroup {
+                Button("Añadir", systemImage: "plus") { anadir(Dialogos.elegirPDF(varios: true)) }
+                    .disabled(trabajando)
+                Button("Quitar", systemImage: "minus", action: quitarSeleccion)
+                    .disabled(seleccion.isEmpty || trabajando)
+            }
+        }
+        .onDisappear { tarea?.cancel() }
+    }
+
+    private var lista: some View {
+        List(selection: $seleccion) {
+            ForEach(entradas) { entrada in
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.richtext").foregroundStyle(.secondary)
+                    Text(entrada.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    estado(de: entrada)
+                }
+                .padding(.vertical, 2)
+            }
+            .onDelete { if !trabajando { entradas.remove(atOffsets: $0) } }
+        }
+        .onDeleteCommand(perform: quitarSeleccion)
+    }
+
+    @ViewBuilder
+    private func estado(de entrada: Entrada) -> some View {
+        switch entrada.estado {
+        case .pendiente:
+            Text(tamano(entrada.tamano)).foregroundStyle(.secondary).monospacedDigit()
+        case .comprimiendo:
+            ProgressView().controlSize(.small)
+        case let .hecho(resultado) where resultado.guardado:
+            HStack(spacing: 6) {
+                Text("\(tamano(resultado.original)) → \(tamano(resultado.comprimido))").monospacedDigit()
+                Text("−\(porcentaje(resultado.reduccion))")
+                    .font(.callout.bold()).foregroundStyle(.green).monospacedDigit()
+                if let destino = resultado.destino {
+                    Button("Mostrar", systemImage: "magnifyingglass") { Dialogos.mostrarEnFinder([destino]) }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless)
+                }
+            }
+        case .hecho:
+            Text("No se reduce con este perfil: no se ha creado copia")
+                .foregroundStyle(.secondary)
+                .help("Comprimido no bajaba ni un 1 % (o incluso crecía), así que no se guarda.")
+        case let .fallo(mensaje):
+            Label("Error", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+                .help(mensaje)
+        }
+    }
+
+    private var selectorPerfil: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Calidad", selection: $perfil) {
+                ForEach(PerfilCompresion.allCases) { Text($0.nombre).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(trabajando)
+            Text(perfil.descripcion).font(.callout).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+    }
+
+    private var barraInferior: some View {
+        HStack {
+            if let aviso {
+                Text(aviso).foregroundStyle(.secondary)
+            } else if let mensaje = primerError {
+                Label(mensaje, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red).lineLimit(2).textSelection(.enabled)
+            }
+            Spacer()
+            if trabajando {
+                Button("Cancelar") { tarea?.cancel() }
+                    .keyboardShortcut(.cancelAction)
+            } else {
+                Button("Comprimir", action: comprimir)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(entradas.isEmpty)
+            }
+        }
+        .padding(12)
+    }
+
+    private var primerError: String? {
+        for entrada in entradas { if case let .fallo(mensaje) = entrada.estado { return mensaje } }
+        return nil
+    }
+
+    // MARK: Acciones
+
+    private func anadir(_ urls: [URL]) {
+        var errores: [String] = []
+        for url in urls where !entradas.contains(where: { $0.url == url }) {
+            do {
+                _ = try OperacionesPDF.numeroDePaginas(url)
+                entradas.append(Entrada(url: url, tamano: (try? Compresor.tamano(url)) ?? 0))
+            } catch {
+                errores.append(error.localizedDescription)
+            }
+        }
+        aviso = errores.isEmpty ? nil : errores.joined(separator: "\n")
+    }
+
+    private func quitarSeleccion() {
+        guard !trabajando else { return }
+        entradas.removeAll { seleccion.contains($0.id) }
+        seleccion = []
+    }
+
+    private func comprimir() {
+        guard let carpeta = Dialogos.elegirCarpeta(en: entradas.first?.url.deletingLastPathComponent()) else { return }
+        let perfil = self.perfil
+        aviso = nil
+        for i in entradas.indices { entradas[i].estado = .pendiente }
+        tarea = Task {
+            defer { tarea = nil }
+            for i in entradas.indices {
+                if Task.isCancelled { break }
+                let origen = entradas[i].url
+                let destino = OperacionesPDF.nombreLibre(en: carpeta, base: "\(origen.nombreSinExtension)-comprimido")
+                entradas[i].estado = .comprimiendo
+                do {
+                    let resultado = try await Compresor.comprimir(origen, perfil: perfil, en: destino)
+                    entradas[i].estado = .hecho(resultado)
+                } catch is CancellationError {
+                    entradas[i].estado = .pendiente
+                    aviso = "Cancelado."
+                    break
+                } catch {
+                    entradas[i].estado = .fallo(error.localizedDescription)
+                }
+            }
+            if !Task.isCancelled { aviso = resumen() }
+        }
+    }
+
+    private func resumen() -> String {
+        let resultados = entradas.compactMap { entrada -> ResultadoCompresion? in
+            if case let .hecho(r) = entrada.estado, r.guardado { return r }
+            return nil
+        }
+        guard !resultados.isEmpty else { return "No se ha creado ningún archivo." }
+        let antes = resultados.reduce(0) { $0 + $1.original }
+        let despues = resultados.reduce(0) { $0 + $1.comprimido }
+        let total = 1 - Double(despues) / Double(antes)
+        return "Ahorrado \(tamano(antes - despues)) en total (−\(porcentaje(total)))."
+    }
+
+    private func tamano(_ bytes: Int64) -> String {
+        bytes.formatted(.byteCount(style: .file))
+    }
+
+    private func porcentaje(_ valor: Double) -> String {
+        valor.formatted(.percent.precision(.fractionLength(0)))
+    }
+}

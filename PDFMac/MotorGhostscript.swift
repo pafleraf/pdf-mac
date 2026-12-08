@@ -31,25 +31,60 @@ struct MotorGhostscript: Sendable {
         try await ejecutar(["--version"]).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Lanza `gs` con los argumentos dados, fuera del hilo principal,
-    /// y devuelve la salida estándar y de error juntas.
+    /// Lanza `gs` con los argumentos dados y devuelve la salida estándar y de
+    /// error juntas. Si la tarea se cancela, termina el proceso y lanza
+    /// `CancellationError`.
+    ///
+    /// La salida va a un archivo temporal y no a una tubería: con una tubería,
+    /// si Ghostscript escribe más de lo que cabe en ella se quedaría bloqueado.
     func ejecutar(_ argumentos: [String]) async throws -> String {
-        let ruta = self.ruta
-        return try await Task.detached {
-            let proceso = Process()
-            proceso.executableURL = ruta
-            proceso.arguments = argumentos
-            let tuberia = Pipe()
-            proceso.standardOutput = tuberia
-            proceso.standardError = tuberia
-            try proceso.run()
-            let datos = tuberia.fileHandleForReading.readDataToEndOfFile()
-            proceso.waitUntilExit()
-            let salida = String(decoding: datos, as: UTF8.self)
-            guard proceso.terminationStatus == 0 else {
-                throw ErrorGhostscript.fallo(codigo: proceso.terminationStatus, salida: salida)
+        let registro = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gs-\(UUID().uuidString).log")
+        FileManager.default.createFile(atPath: registro.path, contents: nil)
+        defer { try? FileManager.default.removeItem(at: registro) }
+        let salida = try FileHandle(forWritingTo: registro)
+        defer { try? salida.close() }
+
+        let proceso = ProcesoCompartido()
+        proceso.valor.executableURL = ruta
+        proceso.valor.arguments = argumentos
+        proceso.valor.standardOutput = salida
+        proceso.valor.standardError = salida
+
+        let codigo: Int32 = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuacion in
+                // Si se canceló antes de arrancar, ni se lanza.
+                if Task.isCancelled {
+                    continuacion.resume(throwing: CancellationError())
+                    return
+                }
+                proceso.valor.terminationHandler = { terminado in
+                    continuacion.resume(returning: terminado.terminationStatus)
+                }
+                do {
+                    try proceso.valor.run()
+                } catch {
+                    proceso.valor.terminationHandler = nil
+                    continuacion.resume(throwing: error)
+                }
             }
-            return salida
-        }.value
+        } onCancel: {
+            proceso.terminar()
+        }
+        try Task.checkCancellation()
+        let texto = (try? String(contentsOf: registro, encoding: .utf8)) ?? ""
+        guard codigo == 0 else { throw ErrorGhostscript.fallo(codigo: codigo, salida: texto) }
+        return texto
+    }
+}
+
+/// `Process` no es `Sendable`, pero hay que poder terminarlo desde el
+/// manejador de cancelación, que corre en otro hilo. `terminate()` es seguro
+/// entre hilos; el resto solo se toca antes de lanzar el proceso.
+private final class ProcesoCompartido: @unchecked Sendable {
+    let valor = Process()
+
+    func terminar() {
+        if valor.isRunning { valor.terminate() }
     }
 }
