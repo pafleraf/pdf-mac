@@ -6,11 +6,12 @@ todo en local: ningún archivo sale del ordenador. Uso personal y del entorno ce
 - Requisitos: Mac con Apple Silicon, macOS 27 o superior, Xcode 27.
 - Motor de compresión: Ghostscript (`brew install ghostscript`). Licencia AGPL:
   válida para este uso; si se reparte la app, hay que ofrecer también el código.
+- Contraseñas: qpdf (`brew install qpdf`), licencia Apache 2.0.
 
 ## Puesta en marcha
 
 ```sh
-brew install ghostscript xcodegen
+brew install ghostscript qpdf xcodegen
 xcodegen generate                 # crea PDFMac.xcodeproj a partir de project.yml
 open PDFMac.xcodeproj             # o compilar y probar desde terminal:
 xcodebuild test -project PDFMac.xcodeproj -scheme PDFMac -destination 'platform=macOS,arch=arm64' -derivedDataPath build
@@ -38,7 +39,7 @@ El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a gen
 1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
 2. Compresión: perfiles fijos, Personalizado y analizador **hechos**; falta probar con PDF reales.
 3. Conversiones: PDF↔imagen y OCR **hechos**; falta Office↔PDF, que va al final.
-4. Extras: marca de agua y numeración **hechas**; faltan contraseñas, firma y PDF/A.
+4. Extras: marca de agua, numeración y contraseñas **hechas**; faltan firma y PDF/A.
 
 ## Corpus de prueba
 
@@ -352,3 +353,57 @@ Decisiones:
 Sin verificar a mano: posiciones arriba y a la izquierda/derecha, formatos con
 total, empezar en otra página y los colores rojo y azul (las pruebas cubren
 posiciones, giros, cuentas y la opacidad).
+
+## Fase 4: contraseñas (8-dic-2026, segunda parte)
+
+Una sola herramienta, «Proteger con contraseña», que hace una cosa u otra según
+el PDF elegido: si no tiene protección, la pone; si la tiene, la quita.
+Se guarda una copia junto al original con «-protegido» o «-sin-contrasena».
+
+- **Proteger**: contraseña para abrir (se escribe dos veces) y, si se quiere,
+  límites: impedir imprimir, copiar o modificar. Con límites hace falta una
+  segunda contraseña, distinta, para quitarlos; si fuera la misma, quien abre el
+  PDF tendría todos los permisos y los límites no servirían de nada.
+- **Quitar**: con la contraseña actual. Si el PDF se abre sin contraseña y solo
+  tiene límites, se quitan sin pedir nada, como hace iLovePDF.
+
+Decisiones:
+- Se cifra con qpdf, AES de 256 bits. PDFKit solo cifra con RC4 de 128 bits
+  (método antiguo que PDF 2.0 ya no admite) y reescribe el archivo en PDF 1.3.
+  qpdf deja el resto del archivo tal cual; solo sube la versión a 1.7, que es
+  la mínima para AES-256.
+- Al proteger solo se admiten caracteres ASCII imprimibles (letras sin tilde,
+  números, espacios y signos). Comprobado: PDFKit no abre un PDF cuya contraseña
+  lleve «á» o «ñ», ni con AES-128 ni con AES-256, así que Vista Previa tampoco.
+  Al quitar se admite cualquier carácter, porque el PDF puede venir de otro
+  programa, y qpdf sí las entiende.
+- Las contraseñas no aparecen en la lista de procesos: los argumentos de qpdf
+  van por la entrada estándar (`@-`). La salida de qpdf nunca se muestra, porque
+  puede incluir la contraseña; los errores son mensajes fijos.
+- Antes de colocar el resultado se abre con PDFKit y se comprueba: que pide la
+  contraseña, que se abre con ella, que tiene justo los límites pedidos y que
+  conserva las páginas. Si algo falla, no queda ningún archivo.
+- Los límites dependen de que el lector los respete. Vista Previa y Acrobat lo
+  hacen; otros programas (el propio qpdf, por ejemplo) los ignoran si se abre
+  con la contraseña de abrir.
+- El resto de herramientas siguen rechazando los PDF con contraseña, con un
+  aviso que manda a esta herramienta.
+
+Pruebas: cifrado AES-256 (R6) comprobado con qpdf, contraseña con espacios,
+límites y sus dos contraseñas, quitar la protección propia, una de PDFKit (RC4),
+una con tildes hecha por otro programa y una de solo límites, contraseña
+incorrecta sin dejar archivos, y que índice, título y texto se conservan.
+
+### Verificado en la app
+
+- La herramienta detecta el estado del PDF: uno sin proteger muestra el
+  formulario de proteger; uno con solo límites, «Quitar límites».
+- Al activar un límite aparece el campo de la contraseña para quitarlos.
+- Quitar límites de un PDF con impresión y copia bloqueadas: la copia sale sin
+  cifrar y Vista Previa la deja imprimir sin pedir nada. Con el original pedía
+  contraseña para imprimir.
+- Vista Previa pide contraseña al abrir un PDF cifrado con AES-256 por qpdf.
+
+Sin verificar a mano: escribir contraseñas en la app (proteger y quitar) y
+abrir en Vista Previa un PDF protegido por la app. La herramienta de control
+no puede escribir en campos de contraseña; esos casos los cubren las pruebas.

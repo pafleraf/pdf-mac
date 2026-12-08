@@ -15,7 +15,7 @@ enum ErrorPDF: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case let .noSeAbre(nombre): "No se puede abrir «\(nombre)». Puede que esté dañado o que no sea un PDF."
-        case let .protegido(nombre): "«\(nombre)» está protegido con contraseña. Quita la protección antes de usarlo."
+        case let .protegido(nombre): "«\(nombre)» está protegido con contraseña. Quítasela antes con «Proteger con contraseña»."
         case .sinPaginas: "El resultado no tendría ninguna página."
         case let .paginaFueraDeRango(pagina, total): "La página \(pagina) no existe: el documento tiene \(total)."
         case let .giroNoValido(grados): "Solo se puede girar en múltiplos de 90° (se pidió \(grados)°)."

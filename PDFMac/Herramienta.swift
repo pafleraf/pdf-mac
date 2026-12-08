@@ -49,7 +49,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .ocr: "Hace buscable y copiable el texto de un escaneo."
         case .marcaDeAgua: "Pone un texto como «CONFIDENCIAL» en todas las páginas."
         case .numerar: "Añade el número de página donde elijas."
-        case .proteger: "Pide contraseña para abrir o limita permisos."
+        case .proteger: "Pide contraseña para abrir el PDF, o se la quita."
         case .firmar: "Añade tu firma en la página."
         case .pdfA: "Formato de archivo para guardar a largo plazo."
         }
@@ -83,10 +83,10 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// De la fase 4 de momento están la marca de agua y la numeración.
+    /// De la fase 4 faltan la firma y PDF/A.
     var disponible: Bool {
         switch self {
-        case .proteger, .firmar, .pdfA: false
+        case .firmar, .pdfA: false
         default: true
         }
     }
