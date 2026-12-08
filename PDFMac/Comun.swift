@@ -14,6 +14,14 @@ enum Dialogos {
         return panel.runModal() == .OK ? panel.urls : []
     }
 
+    static func elegirImagenes() -> [URL] {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
     static func guardarPDF(nombre: String, en carpeta: URL?) -> URL? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]
@@ -46,6 +54,11 @@ func enSegundoPlano<T: Sendable>(_ trabajo: @escaping @Sendable () throws -> T) 
 /// Se queda solo con los PDF de lo que se suelta en la ventana.
 func soloPDF(_ urls: [URL]) -> [URL] {
     urls.filter { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .pdf) ?? ($0.pathExtension.lowercased() == "pdf") }
+}
+
+/// Se queda con las imágenes (JPEG, PNG, HEIC, TIFF…) de lo que se suelta.
+func soloImagenes(_ urls: [URL]) -> [URL] {
+    urls.filter { (try? $0.resourceValues(forKeys: [.contentTypeKey]).contentType)?.conforms(to: .image) ?? false }
 }
 
 /// Estado de una operación, común a todas las herramientas.

@@ -149,6 +149,16 @@ extension AjustesPersonalizados: RawRepresentable {
     }
 
     var rawValue: String {
-        (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        let codificador = JSONEncoder()
+        // Sin orden fijo, el mismo valor puede dar textos distintos.
+        codificador.outputFormatting = .sortedKeys
+        return (try? codificador.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+
+    /// Por campos. Sin esto, Swift elige la igualdad de `RawRepresentable`,
+    /// que compara el texto JSON.
+    static func == (a: Self, b: Self) -> Bool {
+        a.reducirResolucion == b.reducirResolucion && a.resolucion == b.resolucion
+            && a.calidad == b.calidad && a.color == b.color
     }
 }

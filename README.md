@@ -37,7 +37,7 @@ El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a gen
 0. Preparación: proyecto, pruebas, corpus y línea base. **Hecho.**
 1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
 2. Compresión: perfiles fijos, Personalizado y analizador **hechos**; falta probar con PDF reales.
-3. Conversiones: PDF↔imagen, OCR con Vision. Office↔PDF al final.
+3. Conversiones: PDF↔imagen y OCR **hechos**; falta Office↔PDF, que va al final.
 4. Extras: marca de agua, numeración, contraseñas, firma, PDF/A.
 
 ## Corpus de prueba
@@ -194,3 +194,120 @@ el tiempo.
 
 Pendiente: probar con PDF reales en `pruebas/corpus/propios/` y revisar la
 calidad de cada nivel con fotos de verdad.
+
+## Fase 3: PDF ↔ imagen (8-dic-2026, primera parte)
+
+Sin Ghostscript: todo con PDFKit, Quartz e ImageIO.
+
+### PDF a imagen
+
+JPG (calidad 0,85) o PNG a 72, 150, 300 o 600 ppp, de todas las páginas o de
+un rango. Una sola imagen va suelta (`informe-p3.jpg`); varias van en una
+carpeta nueva con el nombre del PDF y el número con ceros (`informe-p03.jpg`)
+para que se ordenen bien. No se pisa nada que exista.
+
+- Se dibuja en sRGB sobre fondo blanco (un JPEG no tiene transparencia), con
+  el giro de la página y su caja de recorte. La resolución va en el archivo.
+- Las páginas CMYK salen en RGB.
+- Límite de 100 millones de píxeles por página; si se pasa, se avisa y se
+  pide menos resolución.
+- Si falla o se cancela a mitad, se borra lo creado.
+
+### Imagen a PDF
+
+Varias imágenes, una por página, en el orden de la lista. Página A4 (por
+defecto), Carta o ajustada a la imagen, y margen ninguno, pequeño o grande.
+En A4 y Carta la página se pone apaisada si la imagen lo es, y la imagen se
+reduce si no cabe pero nunca se amplía.
+
+Medido antes de elegir cómo hacerlo (foto de 2000 × 1500):
+
+| Entrada | Archivo | Quartz (`CGContext` PDF) | `PDFPage(image:)` |
+|---|---|---|---|
+| JPEG | 155 kB | 159 kB, JPEG copiado tal cual | 159 kB |
+| HEIC | 73 kB | 566 kB, sin pérdida | 757 kB |
+| PNG | 216 kB | 198 kB, sin pérdida | 730 kB |
+
+Por eso se usa Quartz y las HEIC (y cualquier formato que no sea JPEG, PNG o
+TIFF) se pasan antes a JPEG con calidad 0,9. Con eso entran como JPEG.
+
+- La orientación EXIF de las fotos de móvil se aplica al dibujar, sin tocar los
+  datos, así que el JPEG sigue pasando tal cual. Las ocho orientaciones se
+  comparan en las pruebas con lo que muestra el propio sistema.
+- Los TIFF de varias páginas (escaneos) dan una página por cada una.
+- «Ajustada a la imagen» usa la resolución que diga la imagen; si no dice nada
+  o dice 72 (lo normal en móviles, donde no significa nada), supone 150.
+- Quartz escribe `%PDF-1.3`, la versión más antigua y la que más programas
+  abren. Pasar el resultado por Ghostscript con el perfil Sin pérdida daría
+  1.7 y algo menos de tamaño (517 → 478 kB en la prueba, 0,2 s) sin tocar los
+  JPEG. Decidido (8-dic-2026): se queda en 1.3, sin pasar por Ghostscript.
+- Quartz guarda una sola vez dos imágenes idénticas.
+
+### Verificado en la app
+
+- Imagen a PDF con un JPEG con orientación 6, una HEIC y un PNG: 3 páginas en
+  A4 (la foto girada, vertical), 517 kB, JPEG y PNG sin recomprimir.
+- PDF a imagen con `04-mixto`, páginas 2-4 a 150 ppp: carpeta `04-mixto` con
+  3 JPG de 1240 × 1754 a 150 ppp; el texto se lee bien.
+
+Sin verificar a mano: soltar archivos desde el Finder, reordenar la lista de
+imágenes arrastrando, Cancelar (sí cubierto por las pruebas), la salida PNG,
+las opciones de tamaño de página y margen, listas largas de fotos grandes y
+fotos HEIC de un iPhone de verdad (las pruebas usan HEIC sintéticas).
+
+
+## Fase 3: reconocer texto (OCR) (8-dic-2026, segunda parte)
+
+Con Vision (`VNRecognizeTextRequest`, nivel preciso, español e inglés). Cada
+página sin texto se dibuja a 300 ppp (menos si es enorme), se reconoce y se le
+añade el texto como capa invisible encima, línea a línea, ajustado al ancho y
+a la inclinación de cada línea. Las páginas que ya tienen texto se dejan como
+están; si todas lo tienen, se avisa y no se crea nada. Se guarda una copia con
+«-ocr» junto al original.
+
+Cómo se añade la capa: el documento crea sus páginas como una subclase de
+`PDFPage` (con el delegado) que dibuja el texto después del contenido, y
+PDFKit usa ese dibujo al guardar. Comprobado con pruebas:
+- La página se ve igual píxel a píxel y los JPEG se guardan con los mismos bytes.
+- Se conservan título, marcadores y enlaces.
+- El texto cae en su sitio en páginas normales, con caja desplazada o
+  recortada, y giradas.
+
+Tres cosas de PDFKit que costó encontrar:
+- Mientras guarda, la página dice no tener giro, así que la transformación al
+  espacio de la página se calcula al reconocer, no al dibujar.
+- Las páginas las crea PDFKit con un inicializador propio que no inicializa las
+  propiedades de Swift: el estado va como objeto asociado.
+- PDFKit avisa en el registro de que una subclase que dibuja obliga a
+  redibujar todas las páginas al guardar. En las pruebas las imágenes y el texto
+  existente salen intactos, pero el PDF pasa a 1.3 como en el resto de
+  herramientas de PDFKit.
+
+Tiempos: la primera vez que se usó Vision en este Mac tardó 55 s en la
+primera página (el sistema preparaba el modelo); después, unos 0,3 s por
+página. La vista avisa de que la primera vez puede tardar. Cancelar durante
+esa espera llama a `cancel()` de la petición, pero no se ha podido probar
+(la espera ya no se repite).
+
+Una página con cualquier texto (un encabezado, un sello) cuenta como «con
+texto» y no se reconoce.
+
+Al guardar se comprueba que cada página reconocida tenga texto; si no, se
+borra la copia y se avisa.
+
+Documento mixto (escaneo + fotos con texto + CMYK, 12 páginas): las 12
+imágenes salen con la misma compresión, color y bytes; las fuentes siguen
+incrustadas y el texto de las 8 páginas que ya lo tenían es idéntico.
+
+### Verificado en la app
+
+- `03-escaneado-gris` (4 páginas): unos 4 s. En Vista Previa, buscar
+  «rigidez» la encuentra en las 4 páginas y la marca encima de la palabra.
+- Un escaneo girado (/Rotate 90): reconocido en su sitio.
+- Cancelar: «Cancelado. No se ha guardado nada.»
+
+Escanear, reconocer y luego comprimir funciona: el mixto con OCR pasó de 5,5
+a 1,6 MB con Ghostscript a 150 ppp y el texto se sigue buscando igual.
+
+Sin verificar: escaneos reales (torcidos, con manchas, a dos columnas), letra
+manuscrita, tablas e idiomas distintos de español e inglés.

@@ -17,7 +17,9 @@ struct VistaPrincipal: View {
                     case .dividir: VistaDividir()
                     case .rotar: VistaPaginas(modo: .rotar)
                     case .organizar: VistaPaginas(modo: .organizar)
-                    default: Text("Llegará en la fase \(herramienta.fase).")
+                    case .pdfAImagen: VistaPDFAImagen()
+                    case .imagenAPDF: VistaImagenAPDF()
+                    case .ocr: VistaOCR()
                     }
                 }
         }

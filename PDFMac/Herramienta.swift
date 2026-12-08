@@ -62,6 +62,6 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Las de las fases 1 y 2 ya funcionan; el resto aparece con su fase.
-    var disponible: Bool { fase <= 2 }
+    /// Todas las previstas hasta la fase 3 funcionan.
+    var disponible: Bool { true }
 }
