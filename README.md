@@ -19,6 +19,11 @@ xcodebuild test -project PDFMac.xcodeproj -scheme PDFMac -destination 'platform=
 
 El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a generar.
 
+Icono: la imagen original está en `diseno/icono-original.jpg`. En
+`PDFMac/Assets.xcassets/AppIcon.appiconset` va recortada a un cuadrado sin
+márgenes y con las esquinas rellenas de rojo, porque macOS le pone su propia
+forma redondeada; así sale del mismo tamaño que los iconos del sistema.
+
 ## Estructura
 
 | Ruta | Contenido |
