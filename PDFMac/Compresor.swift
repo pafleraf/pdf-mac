@@ -1,9 +1,17 @@
 import Foundation
 import PDFKit
 
+/// Lo que el compresor necesita de un perfil: opciones de línea de órdenes
+/// y parámetros que solo se fijan con PostScript.
+protocol AjustesGhostscript: Sendable {
+    var argumentos: [String] { get }
+    var parametrosDistiller: String { get }
+}
+
 /// Perfiles de compresión. Los parámetros salen de medir el corpus
 /// (ver README, «Fase 2»): no son los ajustes predefinidos de Ghostscript.
-enum PerfilCompresion: String, CaseIterable, Identifiable, Sendable {
+/// Una prueba fija sus argumentos: si se cambian, hay que volver a medir.
+enum PerfilCompresion: String, CaseIterable, Identifiable, AjustesGhostscript {
     case pantalla
     case impresion
     case sinPerdida
@@ -101,6 +109,18 @@ struct ResultadoCompresion: Equatable, Sendable {
     var guardado: Bool { destino != nil }
 }
 
+/// Lo que daría un perfil, medido de verdad sobre el archivo.
+struct MedidaPerfil: Equatable, Sendable {
+    let nombre: String
+    let original: Int64
+    let comprimido: Int64
+    /// Si se habría guardado (baja al menos un 1 %).
+    let mereceLaPena: Bool
+    let error: String?
+
+    var reduccion: Double { original > 0 ? 1 - Double(comprimido) / Double(original) : 0 }
+}
+
 enum Compresor {
     /// Por debajo de este ahorro (1 %) no merece la pena otro archivo.
     static let reduccionMinima = 0.01
@@ -119,8 +139,17 @@ enum Compresor {
 
     /// Comprime `origen` y guarda en `destino` solo si el resultado es correcto
     /// y al menos un 1 % más pequeño. Si no se gana nada, no escribe nada y lo indica en el resultado.
+    @discardableResult
     static func comprimir(
         _ origen: URL, perfil: PerfilCompresion, en destino: URL, motor: MotorGhostscript? = MotorGhostscript.localizar()
+    ) async throws -> ResultadoCompresion {
+        try await comprimir(origen, ajustes: perfil, en: destino, motor: motor)
+    }
+
+    /// Igual, con cualquier conjunto de ajustes (por ejemplo, los personalizados).
+    @discardableResult
+    static func comprimir(
+        _ origen: URL, ajustes perfil: some AjustesGhostscript, en destino: URL, motor: MotorGhostscript? = MotorGhostscript.localizar()
     ) async throws -> ResultadoCompresion {
         guard let motor else { throw ErrorCompresion.faltaGhostscript }
         try OperacionesPDF.comprobarDestino(destino, origenes: [origen])
@@ -162,6 +191,32 @@ enum Compresor {
             throw ErrorPDF.noSeEscribe(destino.lastPathComponent)
         }
         return ResultadoCompresion(original: original, comprimido: comprimido, destino: destino)
+    }
+
+    /// Prueba varios perfiles sin dejar nada en las carpetas del usuario: cada
+    /// resultado pasa las mismas comprobaciones y se borra al terminar.
+    static func probar(
+        _ origen: URL, perfiles: [(String, any AjustesGhostscript)], motor: MotorGhostscript? = MotorGhostscript.localizar()
+    ) async throws -> [MedidaPerfil] {
+        let carpeta = FileManager.default.temporaryDirectory.appendingPathComponent("pdfmac-prueba-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: carpeta, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: carpeta) }
+        var medidas: [MedidaPerfil] = []
+        for (indice, (nombre, ajustes)) in perfiles.enumerated() {
+            try Task.checkCancellation()
+            let destino = carpeta.appendingPathComponent("\(indice).pdf")
+            do {
+                let r = try await comprimir(origen, ajustes: ajustes, en: destino, motor: motor)
+                medidas.append(MedidaPerfil(nombre: nombre, original: r.original, comprimido: r.comprimido,
+                                            mereceLaPena: r.guardado, error: nil))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                medidas.append(MedidaPerfil(nombre: nombre, original: 0, comprimido: 0,
+                                            mereceLaPena: false, error: error.localizedDescription))
+            }
+        }
+        return medidas
     }
 
     /// Que se abra, tenga las mismas páginas y sea PDF 1.7.

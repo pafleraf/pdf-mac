@@ -1,5 +1,15 @@
 import SwiftUI
 
+/// Lo que se elige en el selector: un perfil fijo o el personalizado.
+/// Mismos valores guardados que `PerfilCompresion`, para no perder la preferencia.
+enum OpcionPerfil: String, CaseIterable, Identifiable {
+    case pantalla, impresion, sinPerdida, personalizado
+    var id: Self { self }
+
+    var fijo: PerfilCompresion? { PerfilCompresion(rawValue: rawValue) }
+    var nombre: String { fijo?.nombre ?? "Personalizado" }
+}
+
 struct VistaComprimir: View {
     private enum Estado: Equatable {
         case pendiente
@@ -17,7 +27,9 @@ struct VistaComprimir: View {
 
     @State private var entradas: [Entrada] = []
     @State private var seleccion: Set<Entrada.ID> = []
-    @AppStorage("perfilCompresion") private var perfil = PerfilCompresion.pantalla
+    @AppStorage("perfilCompresion") private var perfil = OpcionPerfil.pantalla
+    @AppStorage("ajustesPersonalizados") private var personalizados = AjustesPersonalizados()
+    @AppStorage("mostrarAnalisis") private var mostrarAnalisis = true
     @State private var tarea: Task<Void, Never>?
     @State private var aviso: String?
 
@@ -41,7 +53,15 @@ struct VistaComprimir: View {
             return true
         }
         .navigationTitle("Comprimir PDF")
+        .inspector(isPresented: $mostrarAnalisis) {
+            PanelAnalisis(url: entradaAnalizada?.url, personalizados: personalizados)
+                .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
+        }
         .toolbar {
+            ToolbarItem {
+                Button("Análisis", systemImage: "sidebar.right") { mostrarAnalisis.toggle() }
+                    .help("Mostrar u ocultar el análisis del archivo seleccionado")
+            }
             ToolbarItemGroup {
                 Button("Añadir", systemImage: "plus") { anadir(Dialogos.elegirPDF(varios: true)) }
                     .disabled(trabajando)
@@ -96,18 +116,54 @@ struct VistaComprimir: View {
         }
     }
 
+    /// El archivo del panel de análisis: el seleccionado o, si no hay uno solo, el primero.
+    private var entradaAnalizada: Entrada? {
+        if seleccion.count == 1, let elegida = entradas.first(where: { seleccion.contains($0.id) }) { return elegida }
+        return entradas.first
+    }
+
     private var selectorPerfil: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker("Calidad", selection: $perfil) {
-                ForEach(PerfilCompresion.allCases) { Text($0.nombre).tag($0) }
+                ForEach(OpcionPerfil.allCases) { Text($0.nombre).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .disabled(trabajando)
-            Text(perfil.descripcion).font(.callout).foregroundStyle(.secondary)
+            if let fijo = perfil.fijo {
+                Text(fijo.descripcion).font(.callout).foregroundStyle(.secondary)
+            } else {
+                controlesPersonalizados.disabled(trabajando)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
+    }
+
+    private var controlesPersonalizados: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 16) {
+                Toggle("Reducir resolución a", isOn: $personalizados.reducirResolucion)
+                Picker("Resolución", selection: $personalizados.resolucion) {
+                    ForEach(AjustesPersonalizados.resoluciones, id: \.self) { Text("\($0) ppp").tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(!personalizados.reducirResolucion)
+            }
+            HStack(spacing: 16) {
+                Picker("Calidad de imagen", selection: $personalizados.calidad) {
+                    ForEach(AjustesPersonalizados.Calidad.allCases) { Text($0.nombre).tag($0) }
+                }
+                .fixedSize()
+                Picker("Color", selection: $personalizados.color) {
+                    ForEach(AjustesPersonalizados.Color.allCases) { Text($0.nombre).tag($0) }
+                }
+                .fixedSize()
+            }
+            Text("Se aplica siempre, aunque la imagen ya esté cerca de esa resolución o sea JPEG.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
     }
 
     private var barraInferior: some View {
@@ -159,7 +215,7 @@ struct VistaComprimir: View {
 
     private func comprimir() {
         guard let carpeta = Dialogos.elegirCarpeta(en: entradas.first?.url.deletingLastPathComponent()) else { return }
-        let perfil = self.perfil
+        let ajustes: any AjustesGhostscript = perfil.fijo ?? personalizados
         aviso = nil
         for i in entradas.indices { entradas[i].estado = .pendiente }
         tarea = Task {
@@ -170,7 +226,7 @@ struct VistaComprimir: View {
                 let destino = OperacionesPDF.nombreLibre(en: carpeta, base: "\(origen.nombreSinExtension)-comprimido")
                 entradas[i].estado = .comprimiendo
                 do {
-                    let resultado = try await Compresor.comprimir(origen, perfil: perfil, en: destino)
+                    let resultado = try await Compresor.comprimir(origen, ajustes: ajustes, en: destino)
                     entradas[i].estado = .hecho(resultado)
                 } catch is CancellationError {
                     entradas[i].estado = .pendiente

@@ -36,7 +36,7 @@ El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a gen
 
 0. Preparación: proyecto, pruebas, corpus y línea base. **Hecho.**
 1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
-2. Compresión: perfiles Pantalla / Impresión / Sin pérdida **hechos**; faltan Personalizado y el analizador.
+2. Compresión: perfiles fijos, Personalizado y analizador **hechos**; falta probar con PDF reales.
 3. Conversiones: PDF↔imagen, OCR con Vision. Office↔PDF al final.
 4. Extras: marca de agua, numeración, contraseñas, firma, PDF/A.
 
@@ -149,5 +149,48 @@ Comprobaciones del resultado (cada una con su prueba):
 - Se conservan título y marcadores. Los PDF con contraseña de propietario
   (permisos) se comprimen y el resultado sale **sin esas restricciones**.
 
-Pendiente: perfil Personalizado, analizador (qué ocupa cada cosa del PDF) y
-probar con PDF reales en `pruebas/corpus/propios/`.
+## Fase 2: Personalizado y analizador (8-dic-2026, segunda parte)
+
+### Perfil Personalizado
+
+Cuatro ajustes, guardados entre sesiones: reducir resolución (sí/no y a cuántos
+ppp: 72-600), calidad (sin pérdida, máxima, alta, media, baja) y color (sin
+cambiar, RGB, grises). Si el valor guardado es raro o de otra versión, se
+vuelve al de por defecto en vez de fallar.
+
+Dos cosas de Ghostscript que obligaron a ajustar las opciones:
+- Por defecto solo remuestrea si la imagen pasa de 1,5 veces la resolución
+  pedida. Con 300 ppp, una imagen de 430 ppp se quedaba igual. Personalizado
+  usa umbral 1,0: lo que pase de lo pedido, se baja.
+- Los JPEG que no se remuestrean pasan tal cual (`PassThroughJPEGImages`), así
+  que elegir «calidad baja» no cambiaba nada. Personalizado lo desactiva cuando
+  la calidad no es «sin pérdida».
+
+### Analizador
+
+Panel lateral («Análisis» en la barra) con: tamaño, páginas, versión, cifrado,
+imágenes (tamaño en píxeles, bytes, compresión, color y la resolución a la que
+se ven) y fuentes (incrustadas o no). Debajo salen observaciones en texto llano
+(por ejemplo, «hay imágenes a 430 ppp: Pantalla las bajará») y el botón
+«Probar perfiles», que comprime en una carpeta temporal con los tres perfiles
+fijos y el Personalizado y dice cuánto ocuparía cada uno, sin guardar nada.
+
+Alcance: recorre el contenido de las páginas siguiendo las transformaciones,
+los recursos heredados y los formularios anidados (con límite de profundidad y
+protección contra bucles). No mira las imágenes en línea (`BI … EI`) ni las
+apariencias de las anotaciones; en esos casos subestima.
+
+### Verificado en la app
+
+- El panel con el escaneo y con las fotos; «Probar perfiles» con el escaneo:
+  Pantalla −50 %, Impresión no reduce, Sin pérdida −13 %, Personalizado −56 %.
+- Al cambiar los ajustes se borran las medidas anteriores.
+- Personalizado en grises: fotos de 35,2 MB a 0,12 MB, imágenes en gris a 149 ppp.
+- Cancelar a mitad del segundo archivo no deja restos ni temporales.
+
+Sin verificar: velocidad. Personalizado tardó más de 8 s con las fotos y
+«Probar perfiles» unos 10 s con el escaneo; no se ha medido qué parte se lleva
+el tiempo.
+
+Pendiente: probar con PDF reales en `pruebas/corpus/propios/` y revisar la
+calidad de cada nivel con fotos de verdad.
