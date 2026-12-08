@@ -1,0 +1,12 @@
+# Xcode (el proyecto se genera con XcodeGen)
+*.xcodeproj/
+build/
+DerivedData/
+.DS_Store
+
+# Corpus de prueba: los generados se recrean con scripts/generar-corpus.swift
+pruebas/corpus/generados/
+# PDF reales que añadas tú: nunca al repositorio (pueden tener datos personales)
+pruebas/corpus/propios/*
+!pruebas/corpus/propios/LEEME.md
+pruebas/resultados/

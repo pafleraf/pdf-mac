@@ -1,0 +1,105 @@
+# PDF Mac
+
+App nativa para macOS (SwiftUI) con herramientas PDF al estilo de iLovePDF, pero
+todo en local: ningún archivo sale del ordenador. Uso personal y del entorno cercano.
+
+- Requisitos: Mac con Apple Silicon, macOS 27 o superior, Xcode 27.
+- Motor de compresión: Ghostscript (`brew install ghostscript`). Licencia AGPL:
+  válida para este uso; si se reparte la app, hay que ofrecer también el código.
+
+## Puesta en marcha
+
+```sh
+brew install ghostscript xcodegen
+xcodegen generate                 # crea PDFMac.xcodeproj a partir de project.yml
+open PDFMac.xcodeproj             # o compilar y probar desde terminal:
+xcodebuild test -project PDFMac.xcodeproj -scheme PDFMac -destination 'platform=macOS,arch=arm64' -derivedDataPath build
+```
+
+El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a generar.
+
+## Estructura
+
+| Ruta | Contenido |
+|---|---|
+| `PDFMac/` | Código de la app |
+| `PDFMac/OperacionesPDF.swift` | Unir, dividir y aplicar un plan de páginas (reordenar, borrar, girar) |
+| `PDFMac/Rangos.swift` | Interpreta rangos como «1-3, 5, 8-» |
+| `PDFMac/Herramientas/` | Una vista por herramienta; Rotar y Organizar comparten `VistaPaginas` |
+| `PDFMacTests/` | Pruebas (Swift Testing) |
+| `scripts/generar-corpus.swift` | Crea los PDF de prueba en `pruebas/corpus/generados/` |
+| `scripts/linea-base.sh` | Comprime el corpus con los ajustes de Ghostscript y mide |
+| `pruebas/corpus/propios/` | Tus PDF reales para probar. Nunca se suben a git |
+
+## Plan
+
+0. Preparación: proyecto, pruebas, corpus y línea base. **Hecho.**
+1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
+2. Compresión: analizador, perfiles Pantalla / Impresión / Sin pérdida / Personalizado.
+3. Conversiones: PDF↔imagen, OCR con Vision. Office↔PDF al final.
+4. Extras: marca de agua, numeración, contraseñas, firma, PDF/A.
+
+## Corpus de prueba
+
+| Archivo | Qué simula |
+|---|---|
+| `01-texto.pdf` | Solo texto vectorial, 12 páginas (control: ya ocupa poco) |
+| `02-fotos-movil.pdf` | 6 fotos de 12 MP en JPEG, como las de un móvil |
+| `03-escaneado-gris.pdf` | Escaneo en gris a 300 ppp sin pérdida, papel no blanco y motas |
+| `04-mixto.pdf` | Texto, gráfico vectorial e imágenes RGB sin comprimir |
+| `05-cmyk-imprenta.pdf` | Imágenes y colores CMYK a 300 ppp, como un PDF de imprenta |
+| `06-danado.pdf` | El mixto cortado al 60 % |
+
+Las imágenes son sintéticas y bastante borrosas, así que disimulan la pérdida de
+detalle fino. Para juzgar calidad de verdad hacen falta PDF reales en `propios/`.
+
+## Línea base (Ghostscript 10.08, 8-dic-2026)
+
+Reducción respecto al original con cada ajuste predefinido:
+
+| Archivo | Original | /screen | /ebook | /printer | /prepress |
+|---|---|---|---|---|---|
+| 01-texto | 0,06 MB | 31 % | 31 % | 24 % | 24 % |
+| 02-fotos-movil | 33,6 MB | 100 % | 100 % | 93 % | 86 % |
+| 03-escaneado-gris | 2,05 MB | 81 % | 47 % | **−89 %** | **−173 %** |
+| 04-mixto | 37,1 MB | 100 % | 100 % | 89 % | 74 % |
+| 05-cmyk-imprenta | 15,4 MB | 100 % | 100 % | 90 % | 74 % |
+| 06-danado | 22,2 MB | página en blanco, sin error | | | |
+
+Lo que hay que tener en cuenta para la fase 2:
+
+1. **Comprimir puede agrandar el archivo.** El escaneo en gris crece con /printer
+   y /prepress. La app debe comparar y, si no gana nada, quedarse con el original.
+2. **Ghostscript no avisa de un PDF dañado.** Devuelve un PDF de una página en
+   blanco con código de salida 0. Hay que contar páginas antes y después; con
+   `-dPDFSTOPONERROR` sí falla.
+3. **/screen estropea el texto escaneado** (se pierden tildes) y deja puntos
+   blancos en las fotos. /ebook se lee bien. El perfil Pantalla tendrá que ser
+   más cuidadoso que /screen: remuestreo bicúbico y algo más de resolución en
+   escaneos de texto.
+4. Los porcentajes de 100 % son engañosos: a 72 ppp casi cualquier foto ocupa
+   unos pocos KB. Calidad y tamaño hay que medirlos juntos.
+
+## Fase 1: cómo funciona (8-dic-2026)
+
+- Nunca se toca el original: todo se guarda en un archivo nuevo, y la app se
+  niega a guardar encima de uno de los PDF de entrada.
+- Cada resultado se escribe primero en un temporal, se vuelve a abrir y se
+  cuentan las páginas. Solo si cuadra se coloca en su sitio.
+- Rotar y Organizar trabajan sobre el documento abierto y solo quitan las
+  páginas borradas, así que conservan el título y los marcadores (probado).
+  Los formularios no se han probado todavía. Unir y Dividir crean documentos nuevos: el
+  título de Unir es el nombre del archivo y Dividir copia el del original.
+- PDFKit no guarda marcadores creados desde código (`outlineRoot`): la prueba
+  de marcadores prepara su PDF con Ghostscript (pdfmark).
+- PDFKit no infla el tamaño al unir (fotos + escaneo: 37,34 MB frente a 37,34 MB
+  de los originales). Escribe la cabecera `%PDF-1.3`. Los resultados se abren bien en PDFKit y
+  Ghostscript, pero falta comprobarlo con PDF reales en 1.7 y decidir en la
+  fase 2 si conviene reescribir con Ghostscript para fijar la versión.
+- Un PDF dañado como `06-danado.pdf` no llega a abrirse: se avisa al usuario.
+  Los PDF con contraseña también se rechazan, con su propio aviso (contraseñas: fase 4).
+
+Comprobado a mano en la app: dividir por rangos, unir dos archivos, girar todo
+el documento y organizar con los botones (girar, mover, borrar). **Sin comprobar:**
+reordenar arrastrando miniaturas en Organizar y arrastrando filas en Unir; los
+arrastres simulados no hicieron efecto y no se sabe si el fallo es de la app.

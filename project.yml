@@ -1,0 +1,57 @@
+# Definición del proyecto para XcodeGen.
+# Tras cambiar este archivo: `xcodegen generate` (el .xcodeproj no se versiona).
+name: PDFMac
+
+options:
+  bundleIdPrefix: local.pdfmac
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    ARCHS: arm64
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Firma local (ad hoc): suficiente para uso propio y del entorno.
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    # Sin sandbox de momento: la app lanza Ghostscript como proceso externo.
+    ENABLE_APP_SANDBOX: NO
+    ENABLE_HARDENED_RUNTIME: NO
+
+targets:
+  PDFMac:
+    type: application
+    platform: macOS
+    sources: [PDFMac]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.pdfmac.app
+        PRODUCT_NAME: PDF Mac
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: PDF Mac
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: ""
+
+  PDFMacTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [PDFMacTests]
+    dependencies:
+      - target: PDFMac
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/PDF Mac.app/Contents/MacOS/PDF Mac"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  PDFMac:
+    build:
+      targets:
+        PDFMac: all
+    test:
+      targets: [PDFMacTests]

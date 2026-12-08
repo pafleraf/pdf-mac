@@ -1,0 +1,67 @@
+import Foundation
+
+/// Herramientas previstas, en el orden en que aparecen en la ventana principal.
+/// `fase` indica en qué fase del plan se implementa cada una.
+enum Herramienta: String, CaseIterable, Identifiable, Sendable {
+    case comprimir
+    case unir
+    case dividir
+    case rotar
+    case organizar
+    case pdfAImagen
+    case imagenAPDF
+    case ocr
+
+    var id: String { rawValue }
+
+    var nombre: String {
+        switch self {
+        case .comprimir: "Comprimir PDF"
+        case .unir: "Unir PDF"
+        case .dividir: "Dividir PDF"
+        case .rotar: "Rotar páginas"
+        case .organizar: "Organizar páginas"
+        case .pdfAImagen: "PDF a imagen"
+        case .imagenAPDF: "Imagen a PDF"
+        case .ocr: "Reconocer texto (OCR)"
+        }
+    }
+
+    var descripcion: String {
+        switch self {
+        case .comprimir: "Reduce el tamaño según se vaya a ver en pantalla o a imprimir."
+        case .unir: "Junta varios PDF en uno, en el orden que elijas."
+        case .dividir: "Separa páginas o rangos en archivos distintos."
+        case .rotar: "Gira una página o el documento entero."
+        case .organizar: "Reordena y borra páginas."
+        case .pdfAImagen: "Exporta cada página como JPG o PNG."
+        case .imagenAPDF: "Convierte fotos o escaneos en un PDF."
+        case .ocr: "Hace buscable y copiable el texto de un escaneo."
+        }
+    }
+
+    /// Nombre de un símbolo de SF Symbols.
+    var simbolo: String {
+        switch self {
+        case .comprimir: "arrow.down.right.and.arrow.up.left"
+        case .unir: "doc.on.doc"
+        case .dividir: "scissors"
+        case .rotar: "rotate.right"
+        case .organizar: "square.grid.3x3"
+        case .pdfAImagen: "photo"
+        case .imagenAPDF: "photo.on.rectangle"
+        case .ocr: "text.viewfinder"
+        }
+    }
+
+    var fase: Int {
+        switch self {
+        case .unir, .dividir, .rotar, .organizar: 1
+        case .comprimir: 2
+        case .pdfAImagen, .imagenAPDF, .ocr: 3
+        }
+    }
+
+    /// Las de la fase 1 ya funcionan; el resto aparece con su fase.
+    var disponible: Bool { fase == 1 }
+}
