@@ -1,0 +1,656 @@
+# PDF Mac: diario de desarrollo
+
+Notas de cada fase en el orden en que se hicieron: qué se midió, qué se
+decidió y qué se comprobó a mano en la app. La descripción general del
+proyecto está en el [README](../README.md).
+
+- Requisitos: Mac con Apple Silicon, macOS 27 o superior, Xcode 27.
+- Motor de compresión: Ghostscript (`brew install ghostscript`). Licencia AGPL:
+  válida para este uso; si se reparte la app, hay que ofrecer también el código.
+- Contraseñas: qpdf (`brew install qpdf`), licencia Apache 2.0.
+- Validación de PDF/A: veraPDF (`brew install verapdf`, trae Java; unos 410 MB
+  entre los dos). Opcional: sin él la app convierte, pero no valida.
+- Office a PDF: LibreOffice (`brew install --cask libreoffice`, unos 810 MB),
+  licencia MPL 2.0.
+
+## Versiones
+
+La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
+abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»).
+
+- 0.1.0: barra de categorías en la ventana principal.
+- Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
+  número de compilación (`CURRENT_PROJECT_VERSION`).
+- No se pasa a 0.2.0 sin autorización expresa.
+
+## Puesta en marcha
+
+```sh
+brew install ghostscript qpdf verapdf xcodegen
+brew install --cask libreoffice
+xcodegen generate                 # crea PDFMac.xcodeproj a partir de project.yml
+open PDFMac.xcodeproj             # o compilar y probar desde terminal:
+xcodebuild test -project PDFMac.xcodeproj -scheme PDFMac -destination 'platform=macOS,arch=arm64' -derivedDataPath build
+```
+
+El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a generar.
+
+Icono: la imagen original está en `diseno/icono-original.jpg`. En
+`PDFMac/Assets.xcassets/AppIcon.appiconset` va recortada a un cuadrado sin
+márgenes y con las esquinas rellenas de rojo, porque macOS le pone su propia
+forma redondeada; así sale del mismo tamaño que los iconos del sistema.
+
+## Estructura
+
+| Ruta | Contenido |
+|---|---|
+| `PDFMac/` | Código de la app |
+| `PDFMac/OperacionesPDF.swift` | Unir, dividir y aplicar un plan de páginas (reordenar, borrar, girar) |
+| `PDFMac/Rangos.swift` | Interpreta rangos como «1-3, 5, 8-» |
+| `PDFMac/Compresor.swift` | Perfiles de compresión y comprobaciones del resultado |
+| `PDFMac/Herramientas/` | Una vista por herramienta; Rotar y Organizar comparten `VistaPaginas` |
+| `PDFMacTests/` | Pruebas (Swift Testing) |
+| `scripts/generar-corpus.swift` | Crea los PDF de prueba en `pruebas/corpus/generados/` |
+| `scripts/linea-base.sh` | Comprime el corpus con los ajustes de Ghostscript y mide |
+| `pruebas/corpus/propios/` | Tus PDF reales para probar. Nunca se suben a git |
+
+## Plan
+
+0. Preparación: proyecto, pruebas, corpus y línea base. **Hecho.**
+1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
+2. Compresión: perfiles fijos, Personalizado y analizador **hechos**; falta probar con PDF reales.
+3. Conversiones: PDF↔imagen, OCR y Office a PDF **hechos**. PDF a Word se deja fuera por ahora.
+4. Extras: marca de agua, numeración, contraseñas, PDF/A y firma. **Hecho.**
+
+## Corpus de prueba
+
+| Archivo | Qué simula |
+|---|---|
+| `01-texto.pdf` | Solo texto vectorial, 12 páginas (control: ya ocupa poco) |
+| `02-fotos-movil.pdf` | 6 fotos de 12 MP en JPEG, como las de un móvil |
+| `03-escaneado-gris.pdf` | Escaneo en gris a 300 ppp sin pérdida, papel no blanco y motas |
+| `04-mixto.pdf` | Texto, gráfico vectorial e imágenes RGB sin comprimir |
+| `05-cmyk-imprenta.pdf` | Imágenes y colores CMYK a 300 ppp, como un PDF de imprenta |
+| `06-danado.pdf` | El mixto cortado al 60 % |
+
+Las imágenes son sintéticas y bastante borrosas, así que disimulan la pérdida de
+detalle fino. Para juzgar calidad de verdad hacen falta PDF reales en `propios/`.
+
+## Línea base (Ghostscript 10.08, 8-dic-2026)
+
+Reducción respecto al original con cada ajuste predefinido:
+
+| Archivo | Original | /screen | /ebook | /printer | /prepress |
+|---|---|---|---|---|---|
+| 01-texto | 0,06 MB | 31 % | 31 % | 24 % | 24 % |
+| 02-fotos-movil | 33,6 MB | 100 % | 100 % | 93 % | 86 % |
+| 03-escaneado-gris | 2,05 MB | 81 % | 47 % | **−89 %** | **−173 %** |
+| 04-mixto | 37,1 MB | 100 % | 100 % | 89 % | 74 % |
+| 05-cmyk-imprenta | 15,4 MB | 100 % | 100 % | 90 % | 74 % |
+| 06-danado | 22,2 MB | página en blanco, sin error | | | |
+
+Lo que hay que tener en cuenta para la fase 2:
+
+1. **Comprimir puede agrandar el archivo.** El escaneo en gris crece con /printer
+   y /prepress. La app debe comparar y, si no gana nada, quedarse con el original.
+2. **Ghostscript no avisa de un PDF dañado.** Devuelve un PDF de una página en
+   blanco con código de salida 0. Hay que contar páginas antes y después; con
+   `-dPDFSTOPONERROR` sí falla.
+3. **/screen estropea el texto escaneado** (se pierden tildes) y deja puntos
+   blancos en las fotos. /ebook se lee bien. El perfil Pantalla tendrá que ser
+   más cuidadoso que /screen: remuestreo bicúbico y algo más de resolución en
+   escaneos de texto.
+4. Los porcentajes de 100 % son engañosos: a 72 ppp casi cualquier foto ocupa
+   unos pocos KB. Calidad y tamaño hay que medirlos juntos.
+
+## Fase 1: cómo funciona (8-dic-2026)
+
+- Nunca se toca el original: todo se guarda en un archivo nuevo, y la app se
+  niega a guardar encima de uno de los PDF de entrada.
+- Cada resultado se escribe primero en un temporal, se vuelve a abrir y se
+  cuentan las páginas. Solo si cuadra se coloca en su sitio.
+- Rotar y Organizar trabajan sobre el documento abierto y solo quitan las
+  páginas borradas, así que conservan el título y los marcadores (probado).
+  Los formularios no se han probado todavía. Unir y Dividir crean documentos nuevos: el
+  título de Unir es el nombre del archivo y Dividir copia el del original.
+- PDFKit no guarda marcadores creados desde código (`outlineRoot`): la prueba
+  de marcadores prepara su PDF con Ghostscript (pdfmark).
+- PDFKit no infla el tamaño al unir (fotos + escaneo: 37,34 MB frente a 37,34 MB
+  de los originales). Escribe la cabecera `%PDF-1.3`. Los resultados se abren bien en PDFKit y
+  Ghostscript, pero falta comprobarlo con PDF reales en 1.7 y decidir en la
+  fase 2 si conviene reescribir con Ghostscript para fijar la versión.
+- Un PDF dañado como `06-danado.pdf` no llega a abrirse: se avisa al usuario.
+  Los PDF con contraseña también se rechazan, con su propio aviso (contraseñas: fase 4).
+
+Comprobado a mano en la app: dividir por rangos, unir dos archivos, girar todo
+el documento y organizar con los botones (girar, mover, borrar). **Sin comprobar:**
+reordenar arrastrando miniaturas en Organizar y arrastrando filas en Unir; los
+arrastres simulados no hicieron efecto y no se sabe si el fallo es de la app.
+
+## Fase 2: compresión (8-dic-2026, primera parte)
+
+Perfiles propios en lugar de los predefinidos de Ghostscript. Cada opción se
+comprobó una a una (Ghostscript ignora en silencio una opción mal escrita).
+
+| Perfil | Imágenes | JPEG | Color |
+|---|---|---|---|
+| Pantalla | 150 ppp, bicúbico | QFactor 0,76 (el de /ebook) | a sRGB solo si hay imágenes CMYK (ver «Velocidad de Pantalla») |
+| Impresión | 300 ppp, bicúbico | QFactor 0,15 (el de /prepress) | sin convertir (CMYK se queda) |
+| Sin pérdida | sin remuestrear; JPEG tal cual, el resto Flate | no recomprime | sin convertir |
+
+Todos: PDF 1.7, sin girar páginas, todas las fuentes incrustadas (también las
+14 estándar, que /screen y /ebook dejan fuera) e imágenes repetidas una sola vez.
+
+Reducción sobre el corpus:
+
+| Archivo | Original | Pantalla | Impresión | Sin pérdida |
+|---|---|---|---|---|
+| 01-texto | 0,06 MB | 30 % | 23 % | 23 % |
+| 02-fotos-movil | 33,6 MB | 100 % (0,17 MB) | 86 % | 0 % (no se guarda) |
+| 03-escaneado-gris | 2,05 MB | 51 % | crece: no se guarda | 14 % |
+| 04-mixto | 37,1 MB | 100 % (0,19 MB) | 74 % | 30 % |
+| 05-cmyk-imprenta | 15,4 MB | 100 % (0,08 MB) | 74 % | 10 % |
+
+Calidad (provisional: el corpus es sintético y borroso):
+- Texto escaneado con Pantalla: se lee bien y conserva las tildes, cosa que
+  /screen no hacía. A 120 ppp ya se ve borroso; por eso 150.
+- Sin pérdida: las imágenes salen idénticas píxel a píxel. El texto y los
+  gráficos cambian en algunos píxeles de borde (0,1-0,5 %), igual que con
+  cualquier paso por Ghostscript; a simple vista no se distingue.
+- La calidad JPEG de Pantalla no se ha podido juzgar con fotos de verdad.
+
+Comprobaciones del resultado (cada una con su prueba):
+- Antes: PDFKit tiene que poder abrir el original (si no, ni se llama a
+  Ghostscript). No se usa `-dPDFSTOPONERROR`: rechaza PDF con la tabla xref
+  rota que Ghostscript repara bien.
+- Después: que se abra, tenga las mismas páginas y empiece por `%PDF-1.7`.
+- Si no baja al menos un 1 %, no se guarda y se avisa.
+- Ghostscript escribe en una ruta temporal: con «%» en la ruta de salida falla
+  (lo toma como plantilla de número de página), aunque se escape.
+- Cancelar termina Ghostscript y no deja archivos a medias.
+- Se conservan título y marcadores. Los PDF con contraseña de propietario
+  (permisos) se comprimen y el resultado sale **sin esas restricciones**.
+
+## Fase 2: Personalizado y analizador (8-dic-2026, segunda parte)
+
+### Perfil Personalizado
+
+Cuatro ajustes, guardados entre sesiones: reducir resolución (sí/no y a cuántos
+ppp: 72-600), calidad (sin pérdida, máxima, alta, media, baja) y color (sin
+cambiar, RGB, grises). Si el valor guardado es raro o de otra versión, se
+vuelve al de por defecto en vez de fallar.
+
+Dos cosas de Ghostscript que obligaron a ajustar las opciones:
+- Por defecto solo remuestrea si la imagen pasa de 1,5 veces la resolución
+  pedida. Con 300 ppp, una imagen de 430 ppp se quedaba igual. Personalizado
+  usa umbral 1,0: lo que pase de lo pedido, se baja.
+- Los JPEG que no se remuestrean pasan tal cual (`PassThroughJPEGImages`), así
+  que elegir «calidad baja» no cambiaba nada. Personalizado lo desactiva cuando
+  la calidad no es «sin pérdida».
+
+### Analizador
+
+Panel lateral («Análisis» en la barra) con: tamaño, páginas, versión, cifrado,
+imágenes (tamaño en píxeles, bytes, compresión, color y la resolución a la que
+se ven) y fuentes (incrustadas o no). Debajo salen observaciones en texto llano
+(por ejemplo, «hay imágenes a 430 ppp: Pantalla las bajará») y el botón
+«Probar perfiles», que comprime en una carpeta temporal con los tres perfiles
+fijos y el Personalizado y dice cuánto ocuparía cada uno, sin guardar nada.
+
+Alcance: recorre el contenido de las páginas siguiendo las transformaciones,
+los recursos heredados y los formularios anidados (con límite de profundidad y
+protección contra bucles). No mira las imágenes en línea (`BI … EI`) ni las
+apariencias de las anotaciones; en esos casos subestima.
+
+### Verificado en la app
+
+- El panel con el escaneo y con las fotos; «Probar perfiles» con el escaneo:
+  Pantalla −50 %, Impresión no reduce, Sin pérdida −13 %, Personalizado −56 %.
+- Al cambiar los ajustes se borran las medidas anteriores.
+- Personalizado en grises: fotos de 35,2 MB a 0,12 MB, imágenes en gris a 149 ppp.
+- Cancelar a mitad del segundo archivo no deja restos ni temporales.
+
+Sin verificar: velocidad. Personalizado tardó más de 8 s con las fotos y
+«Probar perfiles» unos 10 s con el escaneo; no se ha medido qué parte se lleva
+el tiempo.
+
+Pendiente: probar con PDF reales en `pruebas/corpus/propios/` y revisar la
+calidad de cada nivel con fotos de verdad.
+
+## Fase 3: PDF ↔ imagen (8-dic-2026, primera parte)
+
+Sin Ghostscript: todo con PDFKit, Quartz e ImageIO.
+
+### PDF a imagen
+
+JPG (calidad 0,85) o PNG a 72, 150, 300 o 600 ppp, de todas las páginas o de
+un rango. Una sola imagen va suelta (`informe-p3.jpg`); varias van en una
+carpeta nueva con el nombre del PDF y el número con ceros (`informe-p03.jpg`)
+para que se ordenen bien. No se pisa nada que exista.
+
+- Se dibuja en sRGB sobre fondo blanco (un JPEG no tiene transparencia), con
+  el giro de la página y su caja de recorte. La resolución va en el archivo.
+- Las páginas CMYK salen en RGB.
+- Límite de 100 millones de píxeles por página; si se pasa, se avisa y se
+  pide menos resolución.
+- Si falla o se cancela a mitad, se borra lo creado.
+
+### Imagen a PDF
+
+Varias imágenes, una por página, en el orden de la lista. Página A4 (por
+defecto), Carta o ajustada a la imagen, y margen ninguno, pequeño o grande.
+En A4 y Carta la página se pone apaisada si la imagen lo es, y la imagen se
+reduce si no cabe pero nunca se amplía.
+
+Medido antes de elegir cómo hacerlo (foto de 2000 × 1500):
+
+| Entrada | Archivo | Quartz (`CGContext` PDF) | `PDFPage(image:)` |
+|---|---|---|---|
+| JPEG | 155 kB | 159 kB, JPEG copiado tal cual | 159 kB |
+| HEIC | 73 kB | 566 kB, sin pérdida | 757 kB |
+| PNG | 216 kB | 198 kB, sin pérdida | 730 kB |
+
+Por eso se usa Quartz y las HEIC (y cualquier formato que no sea JPEG, PNG o
+TIFF) se pasan antes a JPEG con calidad 0,9. Con eso entran como JPEG.
+
+- La orientación EXIF de las fotos de móvil se aplica al dibujar, sin tocar los
+  datos, así que el JPEG sigue pasando tal cual. Las ocho orientaciones se
+  comparan en las pruebas con lo que muestra el propio sistema.
+- Los TIFF de varias páginas (escaneos) dan una página por cada una.
+- «Ajustada a la imagen» usa la resolución que diga la imagen; si no dice nada
+  o dice 72 (lo normal en móviles, donde no significa nada), supone 150.
+- Quartz escribe `%PDF-1.3`, la versión más antigua y la que más programas
+  abren. Pasar el resultado por Ghostscript con el perfil Sin pérdida daría
+  1.7 y algo menos de tamaño (517 → 478 kB en la prueba, 0,2 s) sin tocar los
+  JPEG. Decidido (8-dic-2026): se queda en 1.3, sin pasar por Ghostscript.
+- Quartz guarda una sola vez dos imágenes idénticas.
+
+### Verificado en la app
+
+- Imagen a PDF con un JPEG con orientación 6, una HEIC y un PNG: 3 páginas en
+  A4 (la foto girada, vertical), 517 kB, JPEG y PNG sin recomprimir.
+- PDF a imagen con `04-mixto`, páginas 2-4 a 150 ppp: carpeta `04-mixto` con
+  3 JPG de 1240 × 1754 a 150 ppp; el texto se lee bien.
+
+Sin verificar a mano: soltar archivos desde el Finder, reordenar la lista de
+imágenes arrastrando, Cancelar (sí cubierto por las pruebas), la salida PNG,
+las opciones de tamaño de página y margen, listas largas de fotos grandes y
+fotos HEIC de un iPhone de verdad (las pruebas usan HEIC sintéticas).
+
+
+## Fase 3: reconocer texto (OCR) (8-dic-2026, segunda parte)
+
+Con Vision (`VNRecognizeTextRequest`, nivel preciso, español e inglés). Cada
+página sin texto se dibuja a 300 ppp (menos si es enorme), se reconoce y se le
+añade el texto como capa invisible encima, línea a línea, ajustado al ancho y
+a la inclinación de cada línea. Las páginas que ya tienen texto se dejan como
+están; si todas lo tienen, se avisa y no se crea nada. Se guarda una copia con
+«-ocr» junto al original.
+
+Cómo se añade la capa: el documento crea sus páginas como una subclase de
+`PDFPage` (con el delegado) que dibuja el texto después del contenido, y
+PDFKit usa ese dibujo al guardar. Comprobado con pruebas:
+- La página se ve igual píxel a píxel y los JPEG se guardan con los mismos bytes.
+- Se conservan título, marcadores y enlaces.
+- El texto cae en su sitio en páginas normales, con caja desplazada o
+  recortada, y giradas.
+
+Tres cosas de PDFKit que costó encontrar:
+- Mientras guarda, la página dice no tener giro, así que la transformación al
+  espacio de la página se calcula al reconocer, no al dibujar.
+- Las páginas las crea PDFKit con un inicializador propio que no inicializa las
+  propiedades de Swift: el estado va como objeto asociado.
+- PDFKit avisa en el registro de que una subclase que dibuja obliga a
+  redibujar todas las páginas al guardar. En las pruebas las imágenes y el texto
+  existente salen intactos, pero el PDF pasa a 1.3 como en el resto de
+  herramientas de PDFKit.
+
+Tiempos: la primera vez que se usó Vision en este Mac tardó 55 s en la
+primera página (el sistema preparaba el modelo); después, unos 0,3 s por
+página. La vista avisa de que la primera vez puede tardar. Cancelar durante
+esa espera llama a `cancel()` de la petición, pero no se ha podido probar
+(la espera ya no se repite).
+
+Una página con cualquier texto (un encabezado, un sello) cuenta como «con
+texto» y no se reconoce.
+
+Al guardar se comprueba que cada página reconocida tenga texto; si no, se
+borra la copia y se avisa.
+
+Documento mixto (escaneo + fotos con texto + CMYK, 12 páginas): las 12
+imágenes salen con la misma compresión, color y bytes; las fuentes siguen
+incrustadas y el texto de las 8 páginas que ya lo tenían es idéntico.
+
+### Verificado en la app
+
+- `03-escaneado-gris` (4 páginas): unos 4 s. En Vista Previa, buscar
+  «rigidez» la encuentra en las 4 páginas y la marca encima de la palabra.
+- Un escaneo girado (/Rotate 90): reconocido en su sitio.
+- Cancelar: «Cancelado. No se ha guardado nada.»
+
+Escanear, reconocer y luego comprimir funciona: el mixto con OCR pasó de 5,5
+a 1,6 MB con Ghostscript a 150 ppp y el texto se sigue buscando igual.
+
+Sin verificar: escaneos reales (torcidos, con manchas, a dos columnas), letra
+manuscrita, tablas e idiomas distintos de español e inglés.
+
+## Fase 4: marca de agua y numeración (8-dic-2026, primera parte)
+
+Las dos usan la misma capa que el OCR, ahora en `PDFMac/CapaPagina.swift`
+(`DocumentoConCapas`): se dibuja encima del contenido sin tocarlo y se
+conservan imágenes, marcadores, título y enlaces. Cada dibujo trabaja en la
+página tal como se ve, así que las posiciones salen bien con cualquier giro
+(0, 90, 180 y 270, con pruebas) y con la caja de recorte desplazada.
+
+- **Marca de agua**: texto en todas las páginas, gris, rojo o azul, opacidad
+  del 10 al 100 %, en diagonal (de abajo a la izquierda a arriba a la derecha)
+  u horizontal, en tres tamaños. Va en el centro.
+- **Numeración**: seis posiciones a 1 cm del borde, formatos «3», «Página 3»,
+  «Página 3 de 12» y «3 / 12», tamaño de 8 a 24 pt, primer número y página
+  desde la que se empieza (la portada no cuenta para el total).
+- Ambas tienen vista previa de la página, que se rehace al cambiar un ajuste.
+  Una prueba comprueba que la vista previa y el archivo guardado coinciden.
+- Se guarda una copia junto al original con «-marca» o «-numerado».
+
+Decisiones:
+- Se dibujan como contornos de letra, no como texto. Así no aparecen al
+  buscar o copiar, no hay que incrustar fuentes y un escaneo numerado o con
+  marca sigue contando como «sin texto» para el OCR. Aun así es mejor pasar el
+  OCR antes: la marca encima de las letras empeora el reconocimiento.
+- La opacidad es transparencia de PDF; se ve bien en PDFKit y en Ghostscript.
+  La transparencia no está permitida en PDF/A-1, lo que habrá que tener en
+  cuenta en la herramienta de PDF/A.
+- Al guardar se dibuja la primera página marcada en pequeño y se compara con
+  el original: si no cambia nada, se borra la copia y se avisa.
+
+### Verificado en la app
+
+- Marca «BORRADOR» horizontal en `04-mixto`: la vista previa cambia al
+  cambiar texto y dirección; el archivo, dibujado con Ghostscript, lleva la
+  marca translúcida sobre la foto y el gráfico.
+- Numeración de un escaneo girado (/Rotate 90): el número sale abajo en el
+  centro y derecho, en la vista previa y en el archivo.
+
+Sin verificar a mano: posiciones arriba y a la izquierda/derecha, formatos con
+total, empezar en otra página y los colores rojo y azul (las pruebas cubren
+posiciones, giros, cuentas y la opacidad).
+
+## Fase 4: contraseñas (8-dic-2026, segunda parte)
+
+Una sola herramienta, «Proteger con contraseña», que hace una cosa u otra según
+el PDF elegido: si no tiene protección, la pone; si la tiene, la quita.
+Se guarda una copia junto al original con «-protegido» o «-sin-contrasena».
+
+- **Proteger**: contraseña para abrir (se escribe dos veces) y, si se quiere,
+  límites: impedir imprimir, copiar o modificar. Con límites hace falta una
+  segunda contraseña, distinta, para quitarlos; si fuera la misma, quien abre el
+  PDF tendría todos los permisos y los límites no servirían de nada.
+- **Quitar**: con la contraseña actual. Si el PDF se abre sin contraseña y solo
+  tiene límites, se quitan sin pedir nada, como hace iLovePDF.
+
+Decisiones:
+- Se cifra con qpdf, AES de 256 bits. PDFKit solo cifra con RC4 de 128 bits
+  (método antiguo que PDF 2.0 ya no admite) y reescribe el archivo en PDF 1.3.
+  qpdf deja el resto del archivo tal cual; solo sube la versión a 1.7, que es
+  la mínima para AES-256.
+- Al proteger solo se admiten caracteres ASCII imprimibles (letras sin tilde,
+  números, espacios y signos). Comprobado: PDFKit no abre un PDF cuya contraseña
+  lleve «á» o «ñ», ni con AES-128 ni con AES-256, así que Vista Previa tampoco.
+  Al quitar se admite cualquier carácter, porque el PDF puede venir de otro
+  programa, y qpdf sí las entiende.
+- Las contraseñas no aparecen en la lista de procesos: los argumentos de qpdf
+  van por la entrada estándar (`@-`). La salida de qpdf nunca se muestra, porque
+  puede incluir la contraseña; los errores son mensajes fijos.
+- Antes de colocar el resultado se abre con PDFKit y se comprueba: que pide la
+  contraseña, que se abre con ella, que tiene justo los límites pedidos y que
+  conserva las páginas. Si algo falla, no queda ningún archivo.
+- Los límites dependen de que el lector los respete. Vista Previa y Acrobat lo
+  hacen; otros programas (el propio qpdf, por ejemplo) los ignoran si se abre
+  con la contraseña de abrir.
+- El resto de herramientas siguen rechazando los PDF con contraseña, con un
+  aviso que manda a esta herramienta.
+
+Pruebas: cifrado AES-256 (R6) comprobado con qpdf, contraseña con espacios,
+límites y sus dos contraseñas, quitar la protección propia, una de PDFKit (RC4),
+una con tildes hecha por otro programa y una de solo límites, contraseña
+incorrecta sin dejar archivos, y que índice, título y texto se conservan.
+
+### Verificado en la app
+
+- La herramienta detecta el estado del PDF: uno sin proteger muestra el
+  formulario de proteger; uno con solo límites, «Quitar límites».
+- Al activar un límite aparece el campo de la contraseña para quitarlos.
+- Quitar límites de un PDF con impresión y copia bloqueadas: la copia sale sin
+  cifrar y Vista Previa la deja imprimir sin pedir nada. Con el original pedía
+  contraseña para imprimir.
+- Vista Previa pide contraseña al abrir un PDF cifrado con AES-256 por qpdf.
+
+Sin verificar a mano: escribir contraseñas en la app (proteger y quitar) y
+abrir en Vista Previa un PDF protegido por la app. La herramienta de control
+no puede escribir en campos de contraseña; esos casos los cubren las pruebas.
+
+## Fase 4: PDF/A (8-dic-2026, tercera parte)
+
+«Convertir a PDF/A» guarda una copia en PDF/A-2b con «-pdfa» junto al original.
+Solo nivel 2b: en PDF/A-1 Ghostscript convierte en imagen las páginas con
+transparencia (una con marca de agua pasaba de 39 a 116 MB y perdía el texto).
+
+Cómo se hace:
+1. **Reparar el texto.** En modo PDF/A, Ghostscript convierte las fuentes
+   TrueType en fuentes CID y solo conserva la relación con las letras si el
+   original traía una tabla ToUnicode. Los PDF de macOS (Quartz) no la traen:
+   sin arreglo, el resultado se veía igual pero el texto ya no se podía buscar
+   ni copiar (de 37.322 caracteres quedaban 11). Antes de convertir, qpdf
+   añade esa tabla a las fuentes simples que no la tienen, solo con
+   codificaciones conocidas (Mac y WinAnsi; las TrueType sin codificación de
+   Quartz usan la de Mac). Si con la tabla PDFKit no lee exactamente el mismo
+   texto que en el original, se descarta y se convierte el original.
+2. **Ghostscript sin tocar los colores**, para que las fotos JPEG pasen tal
+   cual. Las imágenes que no eran JPEG se guardan sin pérdida (Flate): por
+   defecto Ghostscript las volvía a comprimir en JPEG (`04-mixto`: de 38,9 a
+   1,9 MB). Por eso el resultado puede ocupar más que el original.
+3. **Validar con veraPDF** (perfil 2b fijo). Si no cumple, normalmente por
+   colores CMYK o RGB de dispositivo que no casan con el perfil sRGB, se repite
+   pasando los colores a RGB. Si tampoco cumple, no se guarda nada. Sin veraPDF
+   se pasa directamente a RGB y el resultado sale marcado «sin validar», con
+   una comprobación básica (versión, metadatos PDF/A y perfil de color).
+4. **Comprobar** que tiene las mismas páginas y comparar el texto con el del
+   original. Si se ha perdido texto, se guarda igualmente pero con un aviso en
+   naranja que dice cuántos caracteres.
+
+Medido con veraPDF (todos cumplen 2b) y comparando el texto con PDFKit:
+- Corpus, PDF hechos con la app (marca, numeración, OCR) y cuatro PDF de
+  iconos del sistema: texto idéntico. Las fotos del móvil quedan en el mismo
+  tamaño (35 MB): los JPEG no se tocan.
+- PDF grandes del sistema: idénticos dos de cuatro. En los otros se pierde la
+  ligadura «ff» (82 de 583.000 caracteres) y un 1 % del texto de un PDF en
+  chino. Ghostscript sin PDF/A ya pierde parte de eso, así que la compresión
+  también lo hace.
+
+Ghostscript con `-dPDFACompatibilityPolicy=1` quita en silencio lo que PDF/A no
+permite (JavaScript, por ejemplo). veraPDF garantiza que el resultado cumple,
+no que conserve todo; las comprobaciones de páginas y texto cubren lo
+principal.
+
+### Verificado en la app
+
+- `01-texto` (12 páginas): «cumple PDF/A-2b según veraPDF», 56 KB. El texto
+  que extrae PDFKit es idéntico al del original.
+- Un PDF con color CMYK de dispositivo: el primer intento no cumple y la app
+  repite pasando a RGB; el mensaje lo dice («Los colores se han pasado a RGB»).
+- Durante la conversión se ven los pasos («Validando con veraPDF…»).
+
+Sin verificar a mano: el aviso naranja de texto perdido y el caso sin veraPDF
+(los cubren las pruebas).
+
+## Fase 4: firma (8-dic-2026, cuarta parte)
+
+«Firmar» pone en una página una firma dibujada a mano con el ratón o el
+trackpad. Es una imagen de la firma, sin certificado digital: no sirve donde
+se pida firma electrónica con certificado. La copia lleva «-firmado» y, si el
+PDF ya tenía una firma digital, la pierde, porque el archivo se reescribe.
+
+- **Dibujo.** Se dibuja una vez en un lienzo y se guarda como trazos
+  (`Firma`), ajustados a su propia caja. El grosor va en la misma unidad, así
+  que la firma se ve igual a cualquier tamaño. Un toque suelto (el punto de
+  una i) se dibuja como un círculo. Los trazos se suavizan con curvas por los
+  puntos medios.
+- **Guardado.** Una sola firma, en
+  `~/Library/Application Support/local.pdfmac.app/Firma/firma.json`, con
+  permisos 0600 (carpeta 0700). «Dibujar otra» la sustituye y «Borrar firma»
+  la quita, con confirmación.
+- **Colocación.** Se elige página, tamaño (10–80 % del ancho) y color (negro o
+  azul). La firma se arrastra sobre la vista previa o se pone con un clic. La
+  vista previa dibuja el mismo contorno que irá al PDF (`Firmar.marco` y
+  `Firma.camino`), y el marco nunca se sale de la página.
+- **En el PDF.** Va como contorno vectorial en la capa de página (la misma de
+  la marca de agua), así que el contenido original no se toca. Después de
+  guardar se comprueba que la página firmada cambió.
+
+Las pruebas (`PruebasFirma`) dibujan una «L» y comprueban que sale derecha y
+en su sitio con giros de 0, 90, 180 y 270 grados y caja de recorte
+desplazada. Para asegurar que la prueba sirve, se quitó a propósito el volteo
+vertical: falló en los cuatro giros. La firma de las pruebas se guarda en una
+carpeta temporal, nunca en la real.
+
+### Verificado en la app
+
+- Dibujar con el ratón: trazos, raya y un punto suelto. «Guardar firma» la
+  muestra en miniatura y crea `firma.json` con permisos 0600.
+- Arrastrar la firma, pasar a azul y a la página 2: la copia
+  `01-texto-firmado.pdf` tiene la firma en la página 2, en el mismo sitio que
+  en la vista previa. La página 1 queda limpia, las 12 páginas siguen y el
+  texto es idéntico.
+- «Borrar firma» pide confirmación y borra el archivo.
+
+Sin verificar a mano: dibujar con el trackpad (con el ratón simulado sí
+funciona; en segundo plano el lienzo no recibe los trazos, hay que tener la
+ventana delante).
+
+## Fase 3: Office a PDF (8-dic-2026, tercera parte)
+
+«Office a PDF» convierte documentos de Word, Excel y PowerPoint (también
+`.odt`, `.ods`, `.odp`, `.rtf` y `.csv`) en PDF con LibreOffice, sin abrir
+ventanas. Admite varios a la vez y guarda cada PDF junto a su original, con
+el mismo nombre. Solo en ese sentido: PDF a Word nunca queda exacto y
+necesitaría otra herramienta, así que se deja fuera por ahora.
+
+Lo que se comprobó a mano con `soffice` antes de escribir el código:
+
+- **Tiempo.** Alrededor de 1 segundo por archivo, y 1,6 con un perfil nuevo.
+  La primera vez tras instalar, unos 8.
+- **Salida.** PDF 1.7 con las fuentes incrustadas, sin opciones extra.
+- **El código de salida no sirve.** Con un `.xlsx` dañado dice «source file
+  could not be loaded» y sale con 0. Lo que cuenta es que aparezca un PDF que
+  PDFKit abra con alguna página.
+- **Archivos dañados.** Un `.docx` de bytes al azar lo «convierte» como texto y
+  sale un PDF de basura. Por eso la app mira los primeros bytes antes:
+  ZIP para `.docx`/`.xlsx`/`.pptx`/OpenDocument, OLE para `.doc`/`.xls`/`.ppt`,
+  `{\rtf` para RTF y sin bytes nulos para CSV. Un `.docx` con contraseña va
+  dentro de un contenedor OLE: se avisa de que tiene contraseña.
+- **Cortar a medias** no deja procesos de LibreOffice ni estropea el perfil.
+- **Imágenes enlazadas a internet.** Con una imagen enlazada a un servidor
+  local, LibreOffice no hizo ninguna petición.
+
+Cómo se hace:
+
+- Cada tanda usa un perfil de LibreOffice propio y temporal
+  (`-env:UserInstallation`): si el usuario tiene LibreOffice abierto, el
+  trabajo no se le pasa a esa copia, y no queda nada guardado.
+- Cada archivo sale a una carpeta temporal y luego se mueve junto al original
+  con un nombre libre. LibreOffice sobrescribe sin avisar, y `informe.docx` e
+  `informe.xlsx` darían los dos `informe.pdf` (la app crea `informe (2).pdf`).
+- Uno a uno, con un límite de 120 segundos por archivo. Un archivo que falla
+  no detiene los demás; al final se dice cuáles fallaron y por qué.
+
+Avisos en la pantalla: las fuentes que no están en este Mac se sustituyen y el
+texto puede moverse, y las hojas de cálculo se reparten en páginas según su
+configuración de impresión.
+
+Las pruebas (`PruebasOffice`) generan los `.docx`, `.xlsx` y `.pptx` con el
+propio LibreOffice a partir de RTF, CSV y ODF plano, porque no hay Word ni
+PowerPoint. Es decir, LibreOffice lee sus propios archivos: la fidelidad con
+documentos hechos en Microsoft Office no está comprobada.
+
+### Verificado en la app
+
+- Cuatro documentos a la vez (Word, Excel, PowerPoint y un `.docx` dañado):
+  «3 PDF guardados. «dañado.docx» está dañado o no es lo que dice su
+  extensión.». Mientras trabaja se ve «Convirtiendo 2 de 4…». Los tres PDF son
+  1.7, con 2, 1 y 2 páginas, y no queda ningún proceso de LibreOffice.
+
+Sin verificar: documentos reales hechos con Word, Excel o PowerPoint, y uno
+con contraseña (LibreOffice no deja crearlo desde la línea de órdenes).
+
+## Velocidad de Pantalla y Personalizado (8-dic-2026)
+
+«Probar perfiles» tardaba unos 16 s con `02-fotos-movil`. Medido perfil a
+perfil con Ghostscript:
+
+| Archivo | Pantalla | Impresión | Sin pérdida | Personalizado (por defecto) |
+|---|---|---|---|---|
+| 02-fotos-movil | 12,9 s | 1,0 s | 1,1 s | 0,8 s |
+| 03-escaneado-gris | 5,5 s | 0,3 s | 0,4 s | 0,2 s |
+| 04-mixto | 3,3 s | 0,8 s | 3,6 s | 0,4 s |
+
+La causa es convertir los colores (`/sRGB` o `/Gray`). Las imágenes llevan
+perfil de color (ICC) y Ghostscript las convierte píxel a píxel a tamaño
+completo, antes de reducirlas: unos 0,15 s por megapíxel (73 MP en
+`02-fotos-movil`). Pantalla con el color sin convertir tarda 1,1 s.
+
+Convertir apenas reduce, salvo con CMYK:
+
+| Archivo | Sin convertir | A sRGB |
+|---|---|---|
+| 02-fotos-movil | 187 KB | 179 KB |
+| 03-escaneado-gris | 1.031 KB | 1.072 KB |
+| 04-mixto | 206 KB | 198 KB |
+| 05-cmyk-imprenta | 164 KB | 89 KB |
+
+Cambio: Pantalla solo pasa a sRGB si el analizador encuentra imágenes CMYK (u
+otros espacios de color de imprenta). Si no puede analizar el archivo,
+convierte, como antes. Con un PDF de texto sin imágenes pierde unos 5 KB
+(48 → 53 KB en `01-texto`).
+
+Descartado:
+- `-dUseFastColor`: solo ahorra un tercio y se salta los perfiles de color.
+- Dos pasadas (reducir sin pérdida y luego convertir): más rápido, pero en la
+  segunda pasada Ghostscript no vuelve a elegir JPEG y el PDF de fotos sale
+  de 4,1 MB en vez de 179 KB.
+- Recomprimir siempre los JPEG (`-dPassThroughJPEGImages=false`): no ayuda.
+  Con un PDF de JPEG ya a 150 ppp, el archivo crece igual que antes con sRGB.
+
+Personalizado sigue convirtiendo si se elige color «RGB» o «Escala de grises»,
+porque es lo que se pide. Debajo del selector hay una nota que avisa de que
+tarda más con muchas fotos.
+
+Verificado en la app con `02-fotos-movil`: con Personalizado sin cambiar el
+color, «Probar perfiles» termina en menos de 5 s (antes, unos 16). Con
+Personalizado en escala de grises tarda unos 15 s, por esa conversión.
+
+## Categorías de la ventana principal (9-dic-2026, versión 0.1.0)
+
+Arriba en el centro hay una barra con «Todos», «Ordenar PDF», «Optimizar PDF»
+y «Convertir PDF». Está inspirada en la de la app TV de Apple: una cápsula
+oscura con la opción elegida resaltada en otra cápsula clara que se desliza
+al cambiar.
+
+| Categoría | Herramientas |
+|---|---|
+| Ordenar PDF | Unir PDF, Dividir PDF, Rotar páginas, Organizar páginas |
+| Optimizar PDF | Comprimir PDF, Reconocer texto (OCR) |
+| Convertir PDF | PDF a imagen, Imagen a PDF, Office a PDF, Convertir a PDF/A |
+| Solo en «Todos» | Marca de agua, Numerar páginas, Proteger con contraseña, Firmar |
+
+Cada herramienta tiene como mucho una categoría (`Herramienta.categoria`); sin
+categoría, solo sale en «Todos». Para añadir una categoría basta un caso más en
+`Categoria` y asignarlo en `categoria`. La app recuerda la última elegida.
+
+La barra está fuera de la zona que se desplaza: dentro, se movía unos
+8 píxeles cuando aparecía la barra de desplazamiento (con «Todos» hay más
+herramientas que caben). Cada opción reserva el ancho de su texto en negrita,
+para que la barra tampoco se mueva al cambiar de opción.
+
+Verificado en la app: cada categoría muestra sus herramientas, la barra no se
+mueve al cambiar de opción, al cerrar y abrir la app sigue elegida la última
+categoría, y abajo a la derecha pone «Versión 0.1.0 · en desarrollo».
