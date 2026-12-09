@@ -12,6 +12,16 @@ todo en local: ningún archivo sale del ordenador. Uso personal y del entorno ce
 - Office a PDF: LibreOffice (`brew install --cask libreoffice`, unos 810 MB),
   licencia MPL 2.0.
 
+## Versiones
+
+La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
+abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»).
+
+- 0.1.0: barra de categorías en la ventana principal.
+- Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
+  número de compilación (`CURRENT_PROJECT_VERSION`).
+- No se pasa a 0.2.0 sin autorización expresa.
+
 ## Puesta en marcha
 
 ```sh
@@ -616,3 +626,30 @@ tarda más con muchas fotos.
 Verificado en la app con `02-fotos-movil`: con Personalizado sin cambiar el
 color, «Probar perfiles» termina en menos de 5 s (antes, unos 16). Con
 Personalizado en escala de grises tarda unos 15 s, por esa conversión.
+
+## Categorías de la ventana principal (9-dic-2026, versión 0.1.0)
+
+Arriba en el centro hay una barra con «Todos», «Ordenar PDF», «Optimizar PDF»
+y «Convertir PDF». Está inspirada en la de la app TV de Apple: una cápsula
+oscura con la opción elegida resaltada en otra cápsula clara que se desliza
+al cambiar.
+
+| Categoría | Herramientas |
+|---|---|
+| Ordenar PDF | Unir PDF, Dividir PDF, Rotar páginas, Organizar páginas |
+| Optimizar PDF | Comprimir PDF, Reconocer texto (OCR) |
+| Convertir PDF | PDF a imagen, Imagen a PDF, Office a PDF, Convertir a PDF/A |
+| Solo en «Todos» | Marca de agua, Numerar páginas, Proteger con contraseña, Firmar |
+
+Cada herramienta tiene como mucho una categoría (`Herramienta.categoria`); sin
+categoría, solo sale en «Todos». Para añadir una categoría basta un caso más en
+`Categoria` y asignarlo en `categoria`. La app recuerda la última elegida.
+
+La barra está fuera de la zona que se desplaza: dentro, se movía unos
+8 píxeles cuando aparecía la barra de desplazamiento (con «Todos» hay más
+herramientas que caben). Cada opción reserva el ancho de su texto en negrita,
+para que la barra tampoco se mueva al cambiar de opción.
+
+Verificado en la app: cada categoría muestra sus herramientas, la barra no se
+mueve al cambiar de opción, al cerrar y abrir la app sigue elegida la última
+categoría, y abajo a la derecha pone «Versión 0.1.0 · en desarrollo».

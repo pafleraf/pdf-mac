@@ -1,5 +1,21 @@
 import Foundation
 
+/// Categorías de la barra de la ventana principal. «Todos» no es una de
+/// ellas: muestra todas las herramientas, tengan categoría o no.
+enum Categoria: String, CaseIterable, Identifiable, Sendable {
+    case ordenar, optimizar, convertir
+
+    var id: String { rawValue }
+
+    var nombre: String {
+        switch self {
+        case .ordenar: "Ordenar PDF"
+        case .optimizar: "Optimizar PDF"
+        case .convertir: "Convertir PDF"
+        }
+    }
+}
+
 /// Herramientas previstas, en el orden en que aparecen en la ventana principal.
 /// `fase` indica en qué fase del plan se implementa cada una.
 enum Herramienta: String, CaseIterable, Identifiable, Sendable {
@@ -76,6 +92,22 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .firmar: "signature"
         case .pdfA: "archivebox"
         }
+    }
+
+    /// Como mucho una. Sin categoría, solo aparece en «Todos».
+    var categoria: Categoria? {
+        switch self {
+        case .unir, .dividir, .rotar, .organizar: .ordenar
+        case .comprimir, .ocr: .optimizar
+        case .pdfAImagen, .imagenAPDF, .officeAPDF, .pdfA: .convertir
+        case .marcaDeAgua, .numerar, .proteger, .firmar: nil
+        }
+    }
+
+    /// Las de una categoría, o todas si es `nil` («Todos»), en el orden de siempre.
+    static func lista(_ categoria: Categoria?) -> [Herramienta] {
+        guard let categoria else { return allCases }
+        return allCases.filter { $0.categoria == categoria }
     }
 
     var fase: Int {

@@ -6,6 +6,10 @@ struct VistaPrincipal: View {
     private let columnas = [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 16)]
 
     @State private var ruta: [Herramienta] = []
+    /// Categoría elegida en la barra; vacío es «Todos». Se recuerda entre aperturas.
+    @AppStorage("categoriaElegida") private var elegida = ""
+
+    private var categoria: Categoria? { Categoria(rawValue: elegida) }
 
     var body: some View {
         NavigationStack(path: $ruta) {
@@ -34,12 +38,18 @@ struct VistaPrincipal: View {
 
     private var inicio: some View {
         VStack(spacing: 0) {
+            // Fuera del desplazamiento: se queda fija arriba y centrada en la
+            // ventana, aparezca o no la barra de desplazamiento.
+            BarraCategorias(elegida: $elegida)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 16)
+                .padding(.bottom, 4)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Herramientas PDF")
                         .font(.largeTitle.bold())
                     LazyVGrid(columns: columnas, spacing: 16) {
-                        ForEach(Herramienta.allCases) { herramienta in
+                        ForEach(Herramienta.lista(categoria)) { herramienta in
                             Button { ruta.append(herramienta) } label: {
                                 TarjetaHerramienta(herramienta: herramienta)
                             }
@@ -54,7 +64,7 @@ struct VistaPrincipal: View {
             HStack {
                 Text(estadoMotor)
                 Spacer()
-                Text("Versión de desarrollo")
+                Text(InfoApp.textoVersion)
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -75,6 +85,64 @@ struct VistaPrincipal: View {
         } catch {
             estadoMotor = "Ghostscript no responde"
         }
+    }
+}
+
+/// Versión de la app, leída de su configuración (`MARKETING_VERSION` en project.yml).
+enum InfoApp {
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+    }
+
+    static var textoVersion: String { "Versión \(version) · en desarrollo" }
+}
+
+/// Barra de categorías arriba en el centro: una cápsula con las opciones y la
+/// elegida resaltada en otra cápsula que se desliza al cambiar.
+private struct BarraCategorias: View {
+    @Binding var elegida: String
+    @Namespace private var espacio
+
+    private var opciones: [(clave: String, nombre: String)] {
+        [("", "Todos")] + Categoria.allCases.map { ($0.rawValue, $0.nombre) }
+    }
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(opciones, id: \.clave) { opcion in
+                let activa = opcion.clave == elegida
+                Button {
+                    withAnimation(.snappy(duration: 0.25)) { elegida = opcion.clave }
+                } label: {
+                    // El ancho es siempre el de la negrita: así la barra no se
+                    // mueve al cambiar de opción.
+                    Text(opcion.nombre)
+                        .font(.body.weight(.semibold))
+                        .hidden()
+                        .overlay {
+                            Text(opcion.nombre)
+                                .font(.body.weight(activa ? .semibold : .medium))
+                                .foregroundStyle(activa ? Color.black : Color.white.opacity(0.9))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 7)
+                        .background {
+                            if activa {
+                                Capsule()
+                                    .fill(Color.white.opacity(0.88))
+                                    .matchedGeometryEffect(id: "elegida", in: espacio)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(activa ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Color(white: 0.16).opacity(0.92), in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
     }
 }
 
