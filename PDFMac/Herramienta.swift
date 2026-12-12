@@ -27,6 +27,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case pdfAImagen
     case imagenAPDF
     case officeAPDF
+    case pdfAMarkdown
     case ocr
     case marcaDeAgua
     case numerar
@@ -46,6 +47,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAImagen: "PDF a imagen"
         case .imagenAPDF: "Imagen a PDF"
         case .officeAPDF: "Office a PDF"
+        case .pdfAMarkdown: "PDF a Markdown"
         case .ocr: "Reconocer texto (OCR)"
         case .marcaDeAgua: "Marca de agua"
         case .numerar: "Numerar páginas"
@@ -65,6 +67,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAImagen: "Exporta cada página como JPG o PNG."
         case .imagenAPDF: "Convierte fotos o escaneos en un PDF."
         case .officeAPDF: "Convierte documentos de Word, Excel y PowerPoint en PDF."
+        case .pdfAMarkdown: "Texto limpio en .md con títulos, tablas, listas y enlaces."
         case .ocr: "Hace buscable y copiable el texto de un escaneo."
         case .marcaDeAgua: "Pone un texto como «CONFIDENCIAL» en todas las páginas."
         case .numerar: "Añade el número de página donde elijas."
@@ -85,6 +88,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAImagen: "photo"
         case .imagenAPDF: "photo.on.rectangle"
         case .officeAPDF: "doc.text"
+        case .pdfAMarkdown: "number.square"
         case .ocr: "text.viewfinder"
         case .marcaDeAgua: "drop.halffull"
         case .numerar: "number"
@@ -99,7 +103,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .unir, .dividir, .rotar, .organizar: .ordenar
         case .comprimir, .ocr: .optimizar
-        case .pdfAImagen, .imagenAPDF, .officeAPDF, .pdfA: .convertir
+        case .pdfAImagen, .imagenAPDF, .officeAPDF, .pdfAMarkdown, .pdfA: .convertir
         case .marcaDeAgua, .numerar, .proteger, .firmar: nil
         }
     }
@@ -114,7 +118,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
-        case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr: 3
+        case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr, .pdfAMarkdown: 3
         case .marcaDeAgua, .numerar, .proteger, .firmar, .pdfA: 4
         }
     }

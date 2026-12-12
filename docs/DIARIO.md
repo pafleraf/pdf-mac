@@ -19,6 +19,7 @@ La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
 abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
+- 0.1.1: PDF a Markdown.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -654,3 +655,79 @@ para que la barra tampoco se mueva al cambiar de opción.
 Verificado en la app: cada categoría muestra sus herramientas, la barra no se
 mueve al cambiar de opción, al cerrar y abrir la app sigue elegida la última
 categoría, y abajo a la derecha pone «Versión 0.1.0 · en desarrollo».
+
+## PDF a Markdown (12-dic-2026, versión 0.1.1)
+
+Herramienta nueva en «Convertir PDF». Convierte uno o varios PDF en `.md`
+junto al original (`informe.md`, o `informe (2).md`), con vista previa y
+botón «Copiar».
+
+Antes de elegir cómo hacerlo se probaron dos fuentes con un PDF de Writer que
+tenía títulos de tres niveles, tabla, listas y dos enlaces:
+
+- **Texto del PDF con PDFKit.** Es exacto, trae el tamaño de letra (24, 18 y
+  14 pt para los tres niveles) y los enlaces de las anotaciones. Pero la tabla
+  sale como líneas sueltas y no se sabe dónde empieza una lista.
+- **`RecognizeDocumentsRequest` de Vision** (macOS 26 en adelante). Da
+  párrafos, listas con sus elementos y tablas con filas y celdas, también en
+  escaneos. No da niveles de encabezado (solo un «título»), no ve los enlaces
+  ocultos y juntó la cabecera de la tabla en una celda.
+
+Se usan las dos: Vision para la estructura y, si la página tiene texto, el
+texto del PDF dentro de cada bloque. Se descartaron markitdown, docling y
+pymupdf4llm porque obligan a instalar Python y sus paquetes (docling, varios GB).
+
+Cosas que costó encontrar:
+
+- **`PDFPage.characterBounds(at:)` no cuenta los saltos de línea**: a partir
+  de cada línea, la posición devuelta es la del carácter siguiente, y el texto
+  de cada bloque salía corrido unas letras. `selection(for: NSRange)` sí casa
+  con el texto; es lo que se usa.
+- **Vision no siempre da los párrafos en orden.** Con las opciones de idioma
+  puestas, colocó un título detrás de la tabla que lo seguía. Los bloques se
+  ordenan por posición, de arriba abajo, y en los tramos a dos columnas
+  primero la izquierda entera.
+- **Cabeceras de tabla juntas.** Con los límites de filas y columnas que dan
+  las demás celdas, cada letra del texto del PDF se coloca en su celda. En los
+  escaneos se hace lo mismo con las palabras de una segunda pasada de
+  reconocimiento (`RecognizeTextRequest`), que da la posición de cada palabra.
+- **Textos cortos en tablas escaneadas.** Vision perdió «T1» y «T3» (pegados al
+  borde de la celda) en el escaneo de prueba; analizar a 300 ppp o quitar la
+  corrección de idioma lo empeoraba. Queda como limitación.
+- **Falsos títulos.** Vision marca como «título» frases sueltas que empiezan en
+  minúscula. Con texto del PDF manda el tamaño de letra; el título de Vision
+  solo se usa en escaneos, y nada que empiece en minúscula es encabezado.
+- **Arranque en frío.** Lo normal es 0,4 s por página (15 páginas de un PDF de
+  licencias de Xcode, 6,5 s). Algunas veces, al empezar, Vision tarda de 40 a
+  57 s en preparar el modelo; la vista lo avisa.
+
+Encabezados: el tamaño normal es el más frecuente contando caracteres. Un
+párrafo corto (hasta 150 caracteres y 3 líneas) con letra al menos un 15 % más
+grande es encabezado; los tamaños se ordenan en `#`, `##` y `###`. Un párrafo
+corto entero en negrita, sin punto final, va un nivel por debajo de los
+anteriores. En el PDF de licencias, donde todos los títulos van en negrita al
+mismo tamaño que el texto, salen todos como `#`.
+
+Encabezados y pies repetidos: bloques cortos en el 12 % de arriba o de abajo
+de la página cuyo texto, con los números cambiados por «#», sale en al menos
+la mitad de las páginas (y en tres o más). En `01-texto` quita el «Página N»
+de cada página.
+
+Escapes: `*`, `` ` `` y `\`, y un párrafo que empiece como «# », «- » o «1. ».
+Los guiones bajos y corchetes se dejan para que el texto siga leyéndose bien.
+En las celdas, `|` va escapado.
+
+Las pruebas (`PruebasMarkdown`) usan un PDF de LibreOffice hecho desde HTML,
+uno dibujado con CoreText de cuatro páginas con encabezado y pie, la misma
+página girada y una copia escaneada (JPEG).
+
+### Verificado en la app
+
+- Dos PDF a la vez (el informe de prueba y 15 páginas de licencias): los dos
+  con marca verde, «2 archivos .md guardados» y un `.md` junto a cada PDF.
+- La vista previa del informe muestra títulos, enlace, listas y tabla; al
+  pulsar el otro archivo cambia a su Markdown.
+- «Copiar» muestra «Copiado» y el portapapeles tiene el Markdown entero.
+
+Sin verificar a mano: cancelar a mitad y un PDF escaneado en la app (los
+cubren las pruebas).

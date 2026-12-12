@@ -10,3 +10,4 @@ pruebas/corpus/generados/
 pruebas/corpus/propios/*
 !pruebas/corpus/propios/LEEME.md
 pruebas/resultados/
+build-pruebas/

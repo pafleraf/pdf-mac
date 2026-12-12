@@ -1,16 +1,16 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con catorce herramientas para trabajar
-con PDF: unir, dividir, comprimir, reconocer texto, convertir, proteger, firmar
-y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
+App nativa para macOS, hecha en SwiftUI, con quince herramientas para trabajar
+con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
+Markdown), proteger, firmar y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
 internet, así que se puede usar con documentos que no deberían salir del
 ordenador.
 
-![Ventana principal de PDF Mac con la barra de categorías y las catorce herramientas](docs/capturas/inicio.jpg)
+![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.0, en desarrollo. Es un proyecto personal; funciona y
-> tiene 116 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.1, en desarrollo. Es un proyecto personal; funciona y
+> tiene 129 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -45,6 +45,7 @@ herramientas que aún no tienen categoría solo aparecen en «Todos».
 | Convertir PDF | PDF a imagen | Exporta páginas a JPG o PNG (72 a 600 ppp) | PDFKit, ImageIO |
 | | Imagen a PDF | Convierte fotos o escaneos (JPEG, HEIC, PNG, TIFF…) en un PDF | Quartz |
 | | Office a PDF | Convierte Word, Excel, PowerPoint y OpenDocument | LibreOffice |
+| | PDF a Markdown | Texto limpio en `.md` con títulos, tablas, listas y enlaces, listo para pegar en un LLM | Vision, PDFKit |
 | | Convertir a PDF/A | Formato de archivo para guardar a largo plazo (PDF/A-2b) | Ghostscript, qpdf, veraPDF |
 | Solo en «Todos» | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
@@ -101,8 +102,8 @@ Programas externos, según las herramientas que quieras usar:
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
-Unir, dividir, rotar, organizar, OCR, PDF ↔ imagen, marca de agua,
-numeración y firma solo usan frameworks de macOS: funcionan sin instalar nada.
+Unir, dividir, rotar, organizar, OCR, PDF ↔ imagen, PDF a Markdown, marca de
+agua, numeración y firma solo usan frameworks de macOS: funcionan sin instalar nada.
 Si falta un programa, la app avisa con el comando para instalarlo. Sin
 veraPDF, PDF/A convierte igualmente pero marca el resultado como «sin validar».
 
@@ -212,6 +213,38 @@ convertir se miran los primeros bytes del archivo, porque LibreOffice
 «convierte» como texto cualquier cosa y además su código de salida no indica
 si ha fallado.
 
+### PDF a Markdown
+
+![PDF a Markdown con la lista de archivos y la vista previa](docs/capturas/markdown.jpg)
+
+Convierte uno o varios PDF en archivos `.md` junto a cada original y enseña el
+resultado en una vista previa con un botón «Copiar» (⇧⌘C), pensado para
+pegarlo en un LLM. Combina dos fuentes:
+
+- **Vision** (`RecognizeDocumentsRequest`) divide cada página en párrafos,
+  listas y tablas con sus celdas.
+- **El texto del propio PDF**, cuando lo tiene, da el texto exacto de cada
+  bloque, el tamaño de letra, la negrita y los enlaces. En un escaneo se usa
+  el texto que reconoce Vision.
+
+Con eso:
+
+- Los encabezados salen del tamaño de letra: el más grande es `#`, el
+  siguiente `##` y el siguiente `###`. Un párrafo corto entero en negrita
+  también cuenta como encabezado.
+- Las tablas pasan a tablas Markdown con la primera fila como cabecera, y las
+  listas a `-` o `1.`.
+- Los enlaces ocultos tras un texto pasan a `[texto](url)`. Las direcciones
+  escritas a la vista se dejan tal cual, porque los visores de Markdown ya
+  las enlazan.
+- Las líneas de cada párrafo se unen y las palabras partidas con guion al
+  final de línea se recomponen.
+- Se quitan los encabezados y pies que se repiten en al menos la mitad de las
+  páginas, como «Página 3 de 12». Se puede desactivar.
+
+No incluye imágenes. Va a unos 0,4 s por página, aunque a veces, al empezar,
+el sistema tarda casi un minuto en preparar el análisis.
+
 ### Convertir a PDF/A
 
 PDF/A-2b en cuatro pasos:
@@ -277,6 +310,7 @@ pdf-mac/
 │   ├── Sellos.swift            Marca de agua y numeración
 │   ├── Conversiones.swift      PDF a imagen e imagen a PDF
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
+│   ├── ConversorMarkdown.swift PDF a Markdown con Vision y el texto del PDF
 │   ├── ConversorPDFA.swift     PDF/A con qpdf, Ghostscript y veraPDF
 │   ├── Contrasenas.swift       Proteger y quitar contraseñas con qpdf
 │   ├── Firma.swift             Firma dibujada: trazos, colocación y guardado
@@ -303,7 +337,7 @@ pdf-mac/
 
 ## Pruebas
 
-116 pruebas en 18 grupos, con Swift Testing. Antes de la primera vez hay que
+129 pruebas en 19 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -352,6 +386,7 @@ La versión está en `project.yml` (`MARKETING_VERSION`) y se ve abajo a la
 derecha de la ventana principal.
 
 - **0.1.0** (9-dic-2026): las catorce herramientas y la barra de categorías.
+- **0.1.1** (12-dic-2026): PDF a Markdown.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -366,6 +401,9 @@ derecha de la ventana principal.
 - **Office a PDF** solo se ha probado con archivos creados por LibreOffice: la
   fidelidad con documentos hechos en Microsoft Office está sin comprobar. Las
   fuentes que no estén en el Mac se sustituyen y el texto puede moverse.
+- **PDF a Markdown** omite las imágenes y deja las listas anidadas en un solo
+  nivel. En los escaneos, los títulos son aproximados y Vision puede perder
+  textos muy cortos dentro de una tabla, como «T1» pegado al borde de una celda.
 - **PDF a Word** no existe: el resultado nunca queda exacto y se ha dejado
   fuera por ahora.
 - **La firma no es una firma digital** con certificado.
