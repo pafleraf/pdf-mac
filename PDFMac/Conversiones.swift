@@ -107,7 +107,9 @@ enum Conversiones {
     }
 
     /// Dibuja la página en sRGB sobre fondo blanco, girada como se ve.
-    static func renderizar(_ pagina: PDFPage, numero: Int, ppp: Int) throws -> CGImage {
+    /// `encima` dibuja después de la página, en puntos de la página tal como se ve.
+    static func renderizar(_ pagina: PDFPage, numero: Int, ppp: Int,
+                           encima: ((CGContext) -> Void)? = nil) throws -> CGImage {
         let (ancho, alto) = pixeles(de: pagina, ppp: ppp)
         guard ancho > 0, alto > 0, ancho * alto <= maximoPixeles else {
             throw ErrorConversion.demasiadoGrande(pagina: numero, ppp: ppp)
@@ -123,6 +125,7 @@ enum Conversiones {
         ctx.scaleBy(x: escala, y: escala)
         // PDFKit aplica el giro y el origen de la caja de recorte.
         pagina.draw(with: .cropBox, to: ctx)
+        encima?(ctx)
         guard let imagen = ctx.makeImage() else { throw ErrorConversion.demasiadoGrande(pagina: numero, ppp: ppp) }
         return imagen
     }

@@ -20,6 +20,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
+- 0.1.2: Censurar PDF y la categoría «Seguridad PDF».
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -731,3 +732,67 @@ página girada y una copia escaneada (JPEG).
 
 Sin verificar a mano: cancelar a mitad y un PDF escaneado en la app (los
 cubren las pruebas).
+
+## Censurar PDF (12-dic-2026, versión 0.1.2)
+
+Herramienta nueva en una categoría nueva, «Seguridad PDF», junto a Proteger y
+Firmar. Tapa zonas marcadas a mano, buscando un texto o detectando datos
+(correos, DNI/NIE, teléfonos, fechas y números largos).
+
+PDFKit no tiene censura de verdad: solo la anotación de tipo «redact», que pone
+un rectángulo encima y deja el texto debajo. Así que cada página con marcas se
+rehace como imagen a 200 ppp con los rectángulos pintados, y encima va,
+invisible, el texto que no estaba tapado (con el mismo dibujo que el OCR).
+
+Antes de elegir cómo guardar se probó qué arrastra PDFKit, con un PDF escrito a
+mano en Helvetica estándar para que el texto saliera legible en los bytes. Ese
+PDF tenía el nombre en el texto, en un campo de formulario, en una nota, en un
+marcador, en el título, en el XMP, en un adjunto y en el `/ActualText` de la
+estructura etiquetada. Los bytes se miraron descomprimidos con
+`qpdf --qdf`.
+
+- **Cambiar la página dentro del mismo documento** quita el contenido, el
+  campo y la nota, pero deja el XMP y el marcador. El marcador sigue aunque se
+  ponga `outlineRoot = nil`.
+- **Un `PDFDocument` nuevo** con las páginas copiadas no lleva nada de eso. Es
+  lo que se usa. El título, el autor y los marcadores se copian aparte solo si
+  el usuario lo pide, y sin los que contengan algo de lo tapado.
+
+Detalles:
+
+- **Palabras enteras en la capa invisible.** Una palabra que roza un
+  rectángulo se descarta entera. Las posiciones salen de
+  `selection(for: NSRange)`, no de `characterBounds(at:)` (ver PDF a Markdown).
+- **Notas en otras páginas.** La búsqueda solo ve el texto de las páginas. Si
+  una nota, un campo o un enlace de cualquier página contiene algo de lo
+  tapado, se quita.
+- **Comprobación al final.** Se vuelve a abrir la copia y se mira que ningún
+  carácter quede con el centro dentro de un rectángulo, que el centro de cada
+  rectángulo salga negro y que nada de lo buscado o detectado aparezca en el
+  texto, las notas, los marcadores ni los metadatos. Lo que el usuario
+  desmarcó a propósito en otro sitio no cuenta. Si algo falla, se borra la
+  copia.
+- **Búsqueda.** Sin mayúsculas ni tildes: cada vocal se busca con sus
+  variantes acentuadas, para que las posiciones sigan siendo las del texto
+  original. Va como palabra completa («Ana» no marca «Mariana») y con cualquier
+  espacio o salto de línea entre palabras.
+- **Escaneos.** Se reconocen al abrir el archivo y se guardan las palabras con
+  su posición. Al escanear el PDF de prueba, PDFKit pintó también el valor del
+  campo del formulario, así que el nombre salía dos veces. Vision leyó la «Z»
+  del DNI como «2».
+
+Las pruebas (`PruebasCensura`) cubren la búsqueda, la detección, el PDF con el
+nombre en todos los rincones (y luego buscan en sus bytes), los marcadores
+conservados, las marcas desmarcadas, que no se guarde si queda algo, una
+página girada con un rectángulo a mano y una página escaneada.
+
+### Verificado en la app
+
+- Informe ficticio de 2 páginas: «lucia ejemplar» marcó «Lucía Ejemplar» dos
+  veces; «Detectar» encontró el DNI, dos teléfonos y el correo; un rectángulo a
+  mano tapó un nombre.
+- La copia: el texto no tapado se puede copiar, lo tapado no está ni en el
+  texto ni en los bytes, y el título (que llevaba el nombre) desapareció. Pesa
+  300 KB, contra 2 KB del original.
+
+Sin verificar a mano: un escaneo y un PDF largo en la app.

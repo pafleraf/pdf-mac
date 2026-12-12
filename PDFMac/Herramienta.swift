@@ -3,7 +3,7 @@ import Foundation
 /// Categorías de la barra de la ventana principal. «Todos» no es una de
 /// ellas: muestra todas las herramientas, tengan categoría o no.
 enum Categoria: String, CaseIterable, Identifiable, Sendable {
-    case ordenar, optimizar, convertir
+    case ordenar, optimizar, convertir, seguridad
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum Categoria: String, CaseIterable, Identifiable, Sendable {
         case .ordenar: "Ordenar PDF"
         case .optimizar: "Optimizar PDF"
         case .convertir: "Convertir PDF"
+        case .seguridad: "Seguridad PDF"
         }
     }
 }
@@ -33,6 +34,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case numerar
     case proteger
     case firmar
+    case censurar
     case pdfA
 
     var id: String { rawValue }
@@ -53,6 +55,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .numerar: "Numerar páginas"
         case .proteger: "Proteger con contraseña"
         case .firmar: "Firmar"
+        case .censurar: "Censurar PDF"
         case .pdfA: "Convertir a PDF/A"
         }
     }
@@ -73,6 +76,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .numerar: "Añade el número de página donde elijas."
         case .proteger: "Pide contraseña para abrir el PDF, o se la quita."
         case .firmar: "Dibuja tu firma y colócala en una página."
+        case .censurar: "Tapa nombres, DNI y otros datos sin que quede nada debajo."
         case .pdfA: "Formato de archivo para guardar a largo plazo."
         }
     }
@@ -94,6 +98,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .numerar: "number"
         case .proteger: "lock"
         case .firmar: "signature"
+        case .censurar: "text.redaction"
         case .pdfA: "archivebox"
         }
     }
@@ -104,7 +109,8 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: .ordenar
         case .comprimir, .ocr: .optimizar
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .pdfAMarkdown, .pdfA: .convertir
-        case .marcaDeAgua, .numerar, .proteger, .firmar: nil
+        case .proteger, .firmar, .censurar: .seguridad
+        case .marcaDeAgua, .numerar: nil
         }
     }
 
@@ -119,7 +125,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr, .pdfAMarkdown: 3
-        case .marcaDeAgua, .numerar, .proteger, .firmar, .pdfA: 4
+        case .marcaDeAgua, .numerar, .proteger, .firmar, .censurar, .pdfA: 4
         }
     }
 

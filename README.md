@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con quince herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con dieciséis herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.1, en desarrollo. Es un proyecto personal; funciona y
-> tiene 129 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.2, en desarrollo. Es un proyecto personal; funciona y
+> tiene 137 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -47,10 +47,11 @@ herramientas que aún no tienen categoría solo aparecen en «Todos».
 | | Office a PDF | Convierte Word, Excel, PowerPoint y OpenDocument | LibreOffice |
 | | PDF a Markdown | Texto limpio en `.md` con títulos, tablas, listas y enlaces, listo para pegar en un LLM | Vision, PDFKit |
 | | Convertir a PDF/A | Formato de archivo para guardar a largo plazo (PDF/A-2b) | Ghostscript, qpdf, veraPDF |
+| Seguridad PDF | Proteger con contraseña | Pone o quita la contraseña y los límites de impresión y copia | qpdf (AES-256) |
+| | Firmar | Dibujas tu firma una vez y la colocas en la página que quieras | PDFKit |
+| | Censurar PDF | Tapa nombres, DNI, teléfonos u otras zonas sin que quede nada debajo | PDFKit, Vision |
 | Solo en «Todos» | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
-| | Proteger con contraseña | Pone o quita la contraseña y los límites de impresión y copia | qpdf (AES-256) |
-| | Firmar | Dibujas tu firma una vez y la colocas en la página que quieras | PDFKit |
 
 ![Comprimir PDF con el panel de análisis y la comparación de perfiles](docs/capturas/comprimir.jpg)
 
@@ -284,6 +285,44 @@ sobre la vista previa. Es una imagen de tu firma, **no una firma digital con
 certificado**: no sirve donde se exija firma electrónica, y si el PDF ya tenía
 una firma digital, la pierde.
 
+### Censurar PDF
+
+![Censurar PDF con las marcas sobre un informe ficticio](docs/capturas/censurar.jpg)
+
+Tapa con negro lo que no debe verse y lo borra de verdad: el texto de debajo
+no se puede copiar, buscar ni recuperar del archivo. Hay tres formas de marcar,
+y se pueden combinar:
+
+- **Buscar un texto.** Marca todas las veces que aparece, como palabra
+  completa y sin distinguir mayúsculas ni tildes («lucia» encuentra «Lucía»).
+- **Detectar datos.** Correos, DNI y NIE, teléfonos, fechas y números de seis
+  o más cifras (historia clínica, NUSS…). Cada uno se puede desmarcar.
+- **A mano.** Arrastrando sobre la página. Sirve para firmas, fotos o
+  cualquier zona.
+
+Las marcas se revisan página a página, con miniaturas que dicen cuántas hay en
+cada una. Pulsar una marca la deja sin tapar sin borrarla. En las páginas
+escaneadas, la búsqueda y la detección funcionan reconociendo el texto con
+Vision.
+
+Al guardar:
+
+- Cada página con marcas pasa a ser una imagen a 200 ppp con los rectángulos
+  ya pintados, y encima se pone, invisible, el texto que no estaba tapado. Así
+  se sigue pudiendo buscar y copiar.
+- Las páginas sin marcas pasan tal cual.
+- La copia se monta en un documento nuevo, así que no lleva adjuntos,
+  formularios, metadatos XMP ni la estructura de accesibilidad del original.
+- Se quitan las notas, campos y enlaces de cualquier página que repitan algo
+  de lo tapado.
+- El título, el autor y los marcadores se quitan si está marcada la casilla.
+  Si no, se conservan, salvo los que contengan algo de lo tapado.
+- Antes de dar la copia por buena, se vuelve a abrir y se comprueba que no hay
+  texto bajo los rectángulos, que estos salen negros y que lo buscado o
+  detectado no aparece en ningún sitio. Si algo falla, no se guarda.
+
+Se guarda junto al original como `informe-censurado.pdf`.
+
 ## Arquitectura
 
 App de una sola ventana en SwiftUI con Swift 6 (concurrencia estricta). La
@@ -311,6 +350,7 @@ pdf-mac/
 │   ├── Conversiones.swift      PDF a imagen e imagen a PDF
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
 │   ├── ConversorMarkdown.swift PDF a Markdown con Vision y el texto del PDF
+│   ├── Censura.swift           Censurar: buscar, detectar, tapar y comprobar
 │   ├── ConversorPDFA.swift     PDF/A con qpdf, Ghostscript y veraPDF
 │   ├── Contrasenas.swift       Proteger y quitar contraseñas con qpdf
 │   ├── Firma.swift             Firma dibujada: trazos, colocación y guardado
@@ -337,7 +377,7 @@ pdf-mac/
 
 ## Pruebas
 
-129 pruebas en 19 grupos, con Swift Testing. Antes de la primera vez hay que
+137 pruebas en 20 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -387,6 +427,7 @@ derecha de la ventana principal.
 
 - **0.1.0** (9-dic-2026): las catorce herramientas y la barra de categorías.
 - **0.1.1** (12-dic-2026): PDF a Markdown.
+- **0.1.2** (12-dic-2026): Censurar PDF y la categoría «Seguridad PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -404,6 +445,12 @@ derecha de la ventana principal.
 - **PDF a Markdown** omite las imágenes y deja las listas anidadas en un solo
   nivel. En los escaneos, los títulos son aproximados y Vision puede perder
   textos muy cortos dentro de una tabla, como «T1» pegado al borde de una celda.
+- **Censurar PDF** solo busca en el texto de la página. Un nombre dentro de una
+  foto o un dibujo de una página que sí tiene texto no se encuentra: hay que
+  taparlo a mano. En los escaneos, Vision puede leer mal un dato (en la prueba,
+  la «Z» de un DNI salió como «2») y entonces la detección no lo ve. Las
+  páginas censuradas pesan más (unos 150 KB cada una) y pierden la nitidez del
+  texto vectorial.
 - **PDF a Word** no existe: el resultado nunca queda exacto y se ha dejado
   fuera por ahora.
 - **La firma no es una firma digital** con certificado.

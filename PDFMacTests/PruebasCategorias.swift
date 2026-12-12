@@ -3,21 +3,22 @@ import Testing
 @testable import PDF_Mac
 
 @Suite struct PruebasCategorias {
-    @Test func todosMuestraLasQuinceEnSuOrden() {
+    @Test func todosMuestraLasDieciseisEnSuOrden() {
         #expect(Herramienta.lista(nil) == Herramienta.allCases)
-        #expect(Herramienta.lista(nil).count == 15)
+        #expect(Herramienta.lista(nil).count == 16)
     }
 
     @Test func cadaCategoriaTieneLasSuyas() {
         #expect(Herramienta.lista(.ordenar) == [.unir, .dividir, .rotar, .organizar])
         #expect(Herramienta.lista(.optimizar) == [.comprimir, .ocr])
         #expect(Herramienta.lista(.convertir) == [.pdfAImagen, .imagenAPDF, .officeAPDF, .pdfAMarkdown, .pdfA])
-        #expect(Categoria.allCases.map(\.nombre) == ["Ordenar PDF", "Optimizar PDF", "Convertir PDF"])
+        #expect(Herramienta.lista(.seguridad) == [.proteger, .firmar, .censurar])
+        #expect(Categoria.allCases.map(\.nombre) == ["Ordenar PDF", "Optimizar PDF", "Convertir PDF", "Seguridad PDF"])
     }
 
     @Test func lasSinCategoriaSoloEstanEnTodos() {
         let sinCategoria = Herramienta.allCases.filter { $0.categoria == nil }
-        #expect(sinCategoria == [.marcaDeAgua, .numerar, .proteger, .firmar])
+        #expect(sinCategoria == [.marcaDeAgua, .numerar])
         for herramienta in sinCategoria {
             #expect(Categoria.allCases.allSatisfy { !Herramienta.lista($0).contains(herramienta) })
         }
