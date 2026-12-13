@@ -23,6 +23,7 @@ enum Categoria: String, CaseIterable, Identifiable, Sendable {
 /// `fase` indica en qué fase del plan se implementa cada una.
 enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case comprimir
+    case reparar
     case unir
     case dividir
     case rotar
@@ -44,6 +45,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     var nombre: String {
         switch self {
         case .comprimir: "Comprimir PDF"
+        case .reparar: "Reparar PDF"
         case .unir: "Unir PDF"
         case .dividir: "Dividir PDF"
         case .rotar: "Rotar páginas"
@@ -65,6 +67,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     var descripcion: String {
         switch self {
         case .comprimir: "Reduce el tamaño según se vaya a ver en pantalla o a imprimir."
+        case .reparar: "Recupera lo que se pueda de un PDF dañado o que no se abre."
         case .unir: "Junta varios PDF en uno, en el orden que elijas."
         case .dividir: "Separa páginas o rangos en archivos distintos."
         case .rotar: "Gira una página o el documento entero."
@@ -87,6 +90,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     var simbolo: String {
         switch self {
         case .comprimir: "arrow.down.right.and.arrow.up.left"
+        case .reparar: "bandage"
         case .unir: "doc.on.doc"
         case .dividir: "scissors"
         case .rotar: "rotate.right"
@@ -109,7 +113,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     var categoria: Categoria {
         switch self {
         case .unir, .dividir, .rotar, .organizar: .ordenar
-        case .comprimir, .ocr: .optimizar
+        case .comprimir, .reparar, .ocr: .optimizar
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .pdfAMarkdown, .pdfA: .convertir
         case .proteger, .firmar, .censurar: .seguridad
         case .marcaDeAgua, .numerar: .editar
@@ -127,7 +131,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr, .pdfAMarkdown: 3
-        case .marcaDeAgua, .numerar, .proteger, .firmar, .censurar, .pdfA: 4
+        case .marcaDeAgua, .numerar, .proteger, .firmar, .censurar, .reparar, .pdfA: 4
         }
     }
 

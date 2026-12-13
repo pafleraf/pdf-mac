@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con dieciséis herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con diecisiete herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.3, en desarrollo. Es un proyecto personal; funciona y
-> tiene 137 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.4, en desarrollo. Es un proyecto personal; funciona y
+> tiene 144 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -41,6 +41,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | | Rotar páginas | Gira una página o el documento entero | PDFKit |
 | | Organizar páginas | Reordena, gira y borra páginas con miniaturas | PDFKit |
 | Optimizar PDF | Comprimir PDF | Reduce el tamaño con tres perfiles fijos o uno a medida | Ghostscript |
+| | Reparar PDF | Recupera lo que se pueda de un PDF dañado o que no se abre | qpdf, Ghostscript |
 | | Reconocer texto (OCR) | Hace buscable y copiable el texto de un escaneo | Vision |
 | Convertir PDF | PDF a imagen | Exporta páginas a JPG o PNG (72 a 600 ppp) | PDFKit, ImageIO |
 | | Imagen a PDF | Convierte fotos o escaneos (JPEG, HEIC, PNG, TIFF…) en un PDF | Quartz |
@@ -98,8 +99,8 @@ Programas externos, según las herramientas que quieras usar:
 
 | Programa | Para qué | Instalación | Tamaño aprox. |
 |---|---|---|---|
-| Ghostscript | Comprimir y PDF/A | `brew install ghostscript` | 200 MB |
-| qpdf | Contraseñas y PDF/A | `brew install qpdf` | 20 MB |
+| Ghostscript | Comprimir, Reparar y PDF/A | `brew install ghostscript` | 200 MB |
+| qpdf | Contraseñas, Reparar y PDF/A | `brew install qpdf` | 20 MB |
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
@@ -184,6 +185,26 @@ Antes de comprimir, un analizador propio recorre el PDF y explica qué ocupa
 espacio (imágenes, su resolución, su color, las fuentes) y qué hará cada
 perfil. «Probar perfiles» comprime con los cuatro sin guardar y muestra el
 tamaño real. Si un perfil no reduce al menos un 1 %, no se guarda nada.
+
+### Reparar PDF
+
+![Reparar PDF tras recuperar un PDF con una página dañada](docs/capturas/reparar.jpg)
+
+Guarda una copia con `-reparado` junto al original. Prueba dos programas:
+
+1. **qpdf** rehace el índice interno del archivo (la tabla que dice dónde
+   está cada objeto), que es lo que más se rompe cuando una descarga se corta
+   o un programa guarda mal. Conserva marcadores, formularios y metadatos.
+2. Si qpdf falla o avisa de daños, también **Ghostscript**, que lee el
+   archivo como puede y lo reescribe entero. Recupera más (un archivo cortado,
+   por ejemplo), pero puede perder formularios.
+
+Se queda el que recupere más páginas con algo dibujado; si empatan, qpdf. El
+aviso dice qué programa se usó y cuántas páginas salen en blanco. Un PDF sin
+daños se guarda igual, reescrito por qpdf, y el aviso lo dice.
+
+Lo que no esté en el archivo no se recupera: si se perdió el contenido de una
+página, sale en blanco. Un PDF con contraseña hay que desprotegerlo antes.
 
 ### Reconocer texto (OCR)
 
@@ -351,6 +372,7 @@ pdf-mac/
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
 │   ├── ConversorMarkdown.swift PDF a Markdown con Vision y el texto del PDF
 │   ├── Censura.swift           Censurar: buscar, detectar, tapar y comprobar
+│   ├── Reparador.swift         Reparar con qpdf y Ghostscript
 │   ├── ConversorPDFA.swift     PDF/A con qpdf, Ghostscript y veraPDF
 │   ├── Contrasenas.swift       Proteger y quitar contraseñas con qpdf
 │   ├── Firma.swift             Firma dibujada: trazos, colocación y guardado
@@ -377,7 +399,7 @@ pdf-mac/
 
 ## Pruebas
 
-137 pruebas en 20 grupos, con Swift Testing. Antes de la primera vez hay que
+144 pruebas en 21 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -429,6 +451,7 @@ derecha de la ventana principal.
 - **0.1.1** (12-dic-2026): PDF a Markdown.
 - **0.1.2** (12-dic-2026): Censurar PDF y la categoría «Seguridad PDF».
 - **0.1.3** (12-dic-2026): categoría «Editar PDF» con Marca de agua y Numerar páginas; ya no hay herramientas sin categoría.
+- **0.1.4** (13-dic-2026): Reparar PDF, en «Optimizar PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.

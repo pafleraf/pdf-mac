@@ -17,6 +17,7 @@ struct VistaPrincipal: View {
                 .navigationDestination(for: Herramienta.self) { herramienta in
                     switch herramienta {
                     case .comprimir: VistaComprimir()
+                    case .reparar: VistaReparar()
                     case .unir: VistaUnir()
                     case .dividir: VistaDividir()
                     case .rotar: VistaPaginas(modo: .rotar)

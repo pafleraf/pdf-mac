@@ -22,6 +22,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.1: PDF a Markdown.
 - 0.1.2: Censurar PDF y la categoría «Seguridad PDF».
 - 0.1.3: categoría «Editar PDF»; todas las herramientas tienen categoría.
+- 0.1.4: Reparar PDF.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -807,3 +808,48 @@ queda en Ordenar, junto a Organizar páginas, que también gira.
 `Herramienta.categoria` ya no es opcional: una herramienta nueva sin
 categoría no compila. La prueba de categorías comprueba que cada herramienta
 sale en la suya y solo en esa, y que no hay categorías vacías.
+
+## Reparar PDF (13-dic-2026, versión 0.1.4)
+
+Herramienta nueva en «Optimizar PDF», como en iLovePDF. No hace falta
+instalar nada nuevo: usa qpdf y Ghostscript, que ya estaban.
+
+Antes de escribirla se estropeó a propósito el PDF de licencias de Xcode
+(15 páginas) de cinco maneras, para ver qué recupera cada programa:
+
+| Daño | PDFKit lo abre | qpdf | Ghostscript |
+|---|---|---|---|
+| Cortado al 60 % | No | Falla | 15 páginas, con todo el texto |
+| Sin tabla de objetos ni trailer | No | 15 páginas | 15 páginas |
+| Posiciones de la tabla desplazadas | Sí | Sin avisos | 15 páginas |
+| 2 KB puestos a cero en medio | Sí | 15, la 12 en blanco | 15, la 12 en blanco |
+| Texto que no es un PDF | No | Falla | Código 1, pero deja un PDF de una página |
+
+Con eso:
+
+- **Primero qpdf**, porque conserva el documento. Si falla o avisa, también
+  Ghostscript, y gana el que saque más páginas con algo dibujado (si
+  empatan, qpdf).
+- **Ghostscript solo vale si termina con 0.** Además, con un archivo que
+  solo tiene la cabecera `%PDF-` termina bien y saca una página en blanco.
+  Por eso una página cuenta solo si tiene texto o algún píxel no blanco
+  (dibujada a 18 ppp), y un resultado todo en blanco no se guarda.
+- **Antes de nada** se mira que haya `%PDF-` en el primer kilobyte: si no,
+  «no es un PDF».
+- Las páginas en blanco del resultado se cuentan y se avisa: o se perdieron o
+  ya lo eran.
+- PDFKit abre por su cuenta muchos PDF rotos (sin tabla de objetos, por
+  ejemplo), así que «se abre en el Mac» no quiere decir que esté sano: otros
+  lectores pueden negarse.
+
+Pruebas (`PruebasReparar`): un PDF sano, uno sin tabla de objetos, uno
+cortado, uno con el contenido de una página borrado, con solo uno de los dos
+programas o ninguno, un archivo que no es PDF, uno con solo la cabecera y uno
+con contraseña.
+
+### Verificado en la app
+
+- El PDF de licencias cortado al 60 %: «reparado con Ghostscript», 15 páginas
+  con todo su texto.
+- El que tiene 2 KB a cero: «reparado con qpdf», y avisa de que 1 página sale
+  en blanco (la 12, la que estaba en el trozo borrado).
