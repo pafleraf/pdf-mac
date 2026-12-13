@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veinte herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veintiuna herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.7, en desarrollo. Es un proyecto personal; funciona y
-> tiene 167 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.8, en desarrollo. Es un proyecto personal; funciona y
+> tiene 176 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -44,6 +44,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | | Reparar PDF | Recupera lo que se pueda de un PDF dañado o que no se abre | qpdf, Ghostscript |
 | | Reconocer texto (OCR) | Hace buscable y copiable el texto de un escaneo | Vision |
 | Convertir PDF | PDF a imagen | Exporta páginas a JPG o PNG (72 a 600 ppp) | PDFKit, ImageIO |
+| | Extraer imágenes | Saca las fotos y gráficos que lleva el PDF, con su calidad original | Quartz, ImageIO |
 | | Imagen a PDF | Convierte fotos o escaneos (JPEG, HEIC, PNG, TIFF…) en un PDF | Quartz |
 | | Office a PDF | Convierte Word, Excel, PowerPoint y OpenDocument | LibreOffice |
 | | HTML a PDF | Guarda una página web o un archivo HTML como PDF | Ninguno (WebKit) |
@@ -228,6 +229,27 @@ Sin Ghostscript, con PDFKit, Quartz e ImageIO.
 - **Imagen a PDF:** una imagen por página, en A4, Carta o al tamaño de la
   imagen, con tres márgenes. Los JPEG pasan tal cual, sin recomprimir. Respeta
   la orientación de las fotos del móvil y los TIFF de varias páginas.
+
+### Extraer imágenes
+
+![Extraer imágenes de un PDF con seis fotos](docs/capturas/extraer-imagenes.jpg)
+
+Saca las imágenes que lleva el PDF dentro, tal como están guardadas, a una
+carpeta nueva junto al original («informe-imagenes»). Los nombres llevan la
+página y el orden: `pagina-003-1.jpg`. No son capturas de las páginas; para
+eso está «PDF a imagen».
+
+- Las fotos en JPEG se copian byte a byte, sin recomprimir. Los JPEG 2000
+  también (sin probar con archivos reales).
+- Las demás se guardan en PNG, sin pérdida y con su transparencia, también
+  los escaneos en blanco y negro (CCITT). Las CMYK de imprenta, incluidas las
+  JPEG, pasan a RGB, porque PNG no admite CMYK.
+- Una imagen que se repite en varias páginas, como el logotipo de la cabecera,
+  sale una sola vez.
+- Por defecto se saltan las de menos de 100 píxeles de lado (iconos y
+  viñetas); se puede desmarcar.
+- También encuentra las imágenes que van dentro de grupos (Form XObject), por
+  ejemplo en páginas que vienen de otro PDF.
 
 ### Office a PDF
 
@@ -430,6 +452,7 @@ pdf-mac/
 │   ├── Recorte.swift           Recortar con la caja de recorte
 │   ├── Comparador.swift        Comparar el texto e informe de cambios
 │   ├── Conversiones.swift      PDF a imagen e imagen a PDF
+│   ├── ExtractorImagenes.swift Sacar las imágenes que lleva el PDF
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
 │   ├── ConversorMarkdown.swift PDF a Markdown con Vision y el texto del PDF
 │   ├── Censura.swift           Censurar: buscar, detectar, tapar y comprobar
@@ -461,7 +484,7 @@ pdf-mac/
 
 ## Pruebas
 
-167 pruebas en 24 grupos, con Swift Testing. Antes de la primera vez hay que
+176 pruebas en 25 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -517,6 +540,7 @@ derecha de la ventana principal.
 - **0.1.5** (13-dic-2026): HTML a PDF, en «Convertir PDF».
 - **0.1.6** (13-dic-2026): Recortar PDF, en «Editar PDF».
 - **0.1.7** (13-dic-2026): categoría «Revisar PDF» con Comparar PDF.
+- **0.1.8** (13-dic-2026): Extraer imágenes, en «Convertir PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -548,6 +572,11 @@ derecha de la ventana principal.
   herramienta `sips` de macOS dibuja mal los PDF recortados (ignora el
   desplazamiento del recorte), aunque Vista Previa, Quick Look y Ghostscript
   los muestran bien.
+- **Extraer imágenes saca lo que hay guardado**, no lo que se ve: una imagen
+  troceada en tiras sale en tiras, y una recortada por la página sale entera.
+  Las imágenes muy pequeñas escritas dentro del contenido de la página («en
+  línea») no se sacan. Las que están en un formato que Quartz no sabe leer se
+  cuentan y se avisa.
 - **Comparar PDF solo mira el texto**: no ve cambios de formato, colores ni
   imágenes. Un párrafo que cambia de sitio sale como quitado en un lado y
   añadido en otro. Con escaneos, un error de lectura de Vision sale como

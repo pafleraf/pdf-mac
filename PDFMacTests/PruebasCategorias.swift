@@ -3,15 +3,15 @@ import Testing
 @testable import PDF_Mac
 
 @Suite struct PruebasCategorias {
-    @Test func todosMuestraLasVeinteEnSuOrden() {
+    @Test func todosMuestraLasVeintiunaEnSuOrden() {
         #expect(Herramienta.lista(nil) == Herramienta.allCases)
-        #expect(Herramienta.lista(nil).count == 20)
+        #expect(Herramienta.lista(nil).count == 21)
     }
 
     @Test func cadaCategoriaTieneLasSuyas() {
         #expect(Herramienta.lista(.ordenar) == [.unir, .dividir, .rotar, .organizar])
         #expect(Herramienta.lista(.optimizar) == [.comprimir, .reparar, .ocr])
-        #expect(Herramienta.lista(.convertir) == [.pdfAImagen, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .pdfA])
+        #expect(Herramienta.lista(.convertir) == [.pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .pdfA])
         #expect(Herramienta.lista(.seguridad) == [.proteger, .firmar, .censurar])
         #expect(Herramienta.lista(.editar) == [.marcaDeAgua, .numerar, .recortar])
         #expect(Herramienta.lista(.revisar) == [.comparar])

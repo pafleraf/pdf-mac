@@ -26,6 +26,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.5: HTML a PDF.
 - 0.1.6: Recortar PDF.
 - 0.1.7: categoría «Revisar PDF» con Comparar PDF.
+- 0.1.8: Extraer imágenes.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -957,3 +958,47 @@ Vision.
   saltan a la página 2.
 - El informe: 5 páginas, con el resumen y las marcas en su sitio. Salía la
   fecha en inglés y «1 añadidos»; corregido.
+
+## Extraer imágenes (13-dic-2026, versión 0.1.8)
+
+En «Convertir PDF». Sin programas externos: Quartz para leer el PDF e
+ImageIO para escribir.
+
+- **Recorrer.** Los `XObject` de los recursos de cada página (o los heredados
+  del árbol de páginas), en orden de nombre, y dentro de los grupos (`Form`).
+  Un mismo objeto solo se mira una vez por página.
+- **Leer.** `CGPDFStreamCopyData` deshace los filtros y dice el formato: si
+  es JPEG o JPEG 2000 se copian los bytes tal cual; si no, llegan los píxeles
+  en crudo y se monta una `CGImage` con el ancho, el alto, los bits y el
+  espacio de color del diccionario (gris, RGB, CMYK, ICC e indexado). Las
+  máscaras de un bit se ven negro sobre blanco. Si hay `SMask`, se aplica
+  como transparencia.
+- **Repetidas.** SHA-256 de los datos, más la máscara de transparencia, el
+  espacio de color y el tamaño: el logotipo de cada página sale una vez, pero
+  los mismos píxeles con otra transparencia cuentan como otra imagen.
+- **JPEG en CMYK.** ImageIO invierte siempre los que llevan la marca APP14 de
+  Adobe, como los de Photoshop. En un PDF lo que manda es `Decode`: Quartz
+  los guarda invertidos con `Decode [1 0 …]` (ImageIO acierta) y Ghostscript
+  sin invertir y sin `Decode` (ImageIO falla y salen casi negros). Se invierte
+  cuando la marca y `Decode` no casan. Hay prueba con los dos.
+- **Si falla,** se borra la carpeta: no queda nada a medias. Si no hay
+  imágenes, solo pequeñas o ninguna se puede leer, no se crea la carpeta y el
+  aviso dice cuál de las tres cosas pasa.
+- **El documento abierto** se mantiene vivo (`withExtendedLifetime`) hasta
+  el final, porque las imágenes se leen de sus flujos después de buscarlas.
+
+### Verificado
+
+- Corpus: fotos de móvil (JPEG tal cual, 4032 × 3024), escaneo en gris,
+  mixto, CMYK de imprenta (mismos colores que la página) y los mismos
+  reescritos por Ghostscript. Todas se leen. El CMYK pasado a JPEG por
+  Ghostscript da los mismos colores que sin comprimir.
+- Escaneo de 1 bit, sin comprimir y en CCITT G4 (hecho con Ghostscript):
+  negro y blanco donde tocan.
+- En la app, con un PDF de 6 fotos: 6 JPEG en «fotos-imagenes». Una página
+  que no existe avisa en naranja y desactiva el botón.
+- El botón salía desactivado siempre: `try?` sobre un `Result<[Int]?, …>`
+  aplana el opcional y «todas las páginas» (`nil`) parecía un error.
+- No probado: JBIG2 (lo usan algunas fotocopiadoras) y JPEG 2000, que se
+  copia tal cual. Si Quartz no sabe leer una imagen, sale en el recuento de
+  «no se puede leer».
