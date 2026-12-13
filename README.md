@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con diecisiete herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con dieciocho herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.4, en desarrollo. Es un proyecto personal; funciona y
-> tiene 144 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.5, en desarrollo. Es un proyecto personal; funciona y
+> tiene 150 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -46,6 +46,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | Convertir PDF | PDF a imagen | Exporta páginas a JPG o PNG (72 a 600 ppp) | PDFKit, ImageIO |
 | | Imagen a PDF | Convierte fotos o escaneos (JPEG, HEIC, PNG, TIFF…) en un PDF | Quartz |
 | | Office a PDF | Convierte Word, Excel, PowerPoint y OpenDocument | LibreOffice |
+| | HTML a PDF | Guarda una página web o un archivo HTML como PDF | Ninguno (WebKit) |
 | | PDF a Markdown | Texto limpio en `.md` con títulos, tablas, listas y enlaces, listo para pegar en un LLM | Vision, PDFKit |
 | | Convertir a PDF/A | Formato de archivo para guardar a largo plazo (PDF/A-2b) | Ghostscript, qpdf, veraPDF |
 | Seguridad PDF | Proteger con contraseña | Pone o quita la contraseña y los límites de impresión y copia | qpdf (AES-256) |
@@ -235,6 +236,24 @@ convertir se miran los primeros bytes del archivo, porque LibreOffice
 «convierte» como texto cualquier cosa y además su código de salida no indica
 si ha fallado.
 
+### HTML a PDF
+
+![HTML a PDF tras convertir una página de Wikipedia](docs/capturas/html.jpg)
+
+Convierte una dirección web o un archivo `.html` del Mac. Usa WebKit, el
+motor de Safari, así que no hay que instalar nada. La página se imprime por
+páginas, como «Exportar como PDF» de Safari: el texto se puede seleccionar y
+los enlaces siguen funcionando.
+
+Se elige papel (A4 o Carta), orientación, márgenes y si se incluyen los
+colores e imágenes de fondo, que al imprimir se suelen quitar. Una web se
+guarda en Descargas con el título de la página como nombre; un archivo, junto
+al original.
+
+La página se carga sin cookies ni sesión, y hay 45 segundos de límite. Las
+webs que piden iniciar sesión salen como las ve alguien sin cuenta, y algunas
+cambian de aspecto al imprimir (menús que desaparecen, avisos de cookies).
+
 ### PDF a Markdown
 
 ![PDF a Markdown con la lista de archivos y la vista previa](docs/capturas/markdown.jpg)
@@ -372,6 +391,7 @@ pdf-mac/
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
 │   ├── ConversorMarkdown.swift PDF a Markdown con Vision y el texto del PDF
 │   ├── Censura.swift           Censurar: buscar, detectar, tapar y comprobar
+│   ├── ConversorHTML.swift     HTML a PDF con WebKit
 │   ├── Reparador.swift         Reparar con qpdf y Ghostscript
 │   ├── ConversorPDFA.swift     PDF/A con qpdf, Ghostscript y veraPDF
 │   ├── Contrasenas.swift       Proteger y quitar contraseñas con qpdf
@@ -399,7 +419,7 @@ pdf-mac/
 
 ## Pruebas
 
-144 pruebas en 21 grupos, con Swift Testing. Antes de la primera vez hay que
+150 pruebas en 22 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -452,6 +472,7 @@ derecha de la ventana principal.
 - **0.1.2** (12-dic-2026): Censurar PDF y la categoría «Seguridad PDF».
 - **0.1.3** (12-dic-2026): categoría «Editar PDF» con Marca de agua y Numerar páginas; ya no hay herramientas sin categoría.
 - **0.1.4** (13-dic-2026): Reparar PDF, en «Optimizar PDF».
+- **0.1.5** (13-dic-2026): HTML a PDF, en «Convertir PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.

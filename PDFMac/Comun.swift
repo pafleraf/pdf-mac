@@ -31,6 +31,14 @@ enum Dialogos {
         return panel.runModal() == .OK ? panel.urls : []
     }
 
+    static func elegirHTML() -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.html]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
     static func guardarPDF(nombre: String, en carpeta: URL?) -> URL? {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.pdf]

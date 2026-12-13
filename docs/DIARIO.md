@@ -23,6 +23,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.2: Censurar PDF y la categoría «Seguridad PDF».
 - 0.1.3: categoría «Editar PDF»; todas las herramientas tienen categoría.
 - 0.1.4: Reparar PDF.
+- 0.1.5: HTML a PDF.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -853,3 +854,36 @@ con contraseña.
   con todo su texto.
 - El que tiene 2 KB a cero: «reparado con qpdf», y avisa de que 1 página sale
   en blanco (la 12, la que estaba en el trozo borrado).
+
+## HTML a PDF (13-dic-2026, versión 0.1.5)
+
+Herramienta nueva en «Convertir PDF». Usa WebKit, que trae macOS: no hace
+falta instalar nada.
+
+- **Por páginas, no una tira.** `WKWebView.createPDF` saca la página entera
+  en una sola hoja larga. Se usa en cambio `printOperation` con un
+  `NSPrintInfo` que guarda en archivo: corta en páginas, respeta las reglas
+  CSS de impresión y conserva texto y enlaces.
+- **`run()` se queda colgado** con WKWebView, sin error. Hay que lanzar la
+  impresión con `runModal(for:)` sobre una ventana que nunca se muestra.
+- **Fondos:** con `shouldPrintBackgrounds` el título azul de la prueba sale
+  azul; sin él, en blanco. Se deja como casilla, apagada por defecto, como en
+  Safari.
+- **Carga:** se espera al `didFinish`, a `document.fonts.ready` y 0,6 s más
+  para lo que pinte JavaScript. Un error 404 o 500 también «termina de
+  cargar», así que se mira el código de respuesta. Límite de 45 s.
+- **Sin datos guardados** (`nonPersistent`): cada conversión empieza sin
+  cookies.
+- El nombre de una web sale del título, que solo se sabe tras cargarla: se
+  guarda con el nombre del servidor y luego se renombra.
+
+Pruebas (`PruebasHTML`): direcciones válidas y no válidas, nombre desde el
+título, texto y enlace en el PDF, varias páginas, papel, orientación y
+márgenes, fondos con y sin la casilla, y archivo inexistente o servidor que no
+responde sin dejar nada.
+
+### Verificado en la app
+
+- es.wikipedia.org/wiki/Portable_Document_Format: «PDF - Wikipedia, la
+  enciclopedia libre.pdf» en Descargas, 8 páginas A4, igual que la imprime
+  Safari.
