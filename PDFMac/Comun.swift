@@ -106,7 +106,9 @@ struct AvisoTarea: View {
                 Label(mensaje, systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                 Spacer()
-                Button("Mostrar en el Finder") { Dialogos.mostrarEnFinder(archivos) }
+                if !archivos.isEmpty {
+                    Button("Mostrar en el Finder") { Dialogos.mostrarEnFinder(archivos) }
+                }
             }
         case let .hechoConAviso(mensaje, archivos):
             HStack {
@@ -114,7 +116,9 @@ struct AvisoTarea: View {
                     .foregroundStyle(.orange)
                     .textSelection(.enabled)
                 Spacer()
-                Button("Mostrar en el Finder") { Dialogos.mostrarEnFinder(archivos) }
+                if !archivos.isEmpty {
+                    Button("Mostrar en el Finder") { Dialogos.mostrarEnFinder(archivos) }
+                }
             }
         case let .fallo(mensaje):
             Label(mensaje, systemImage: "exclamationmark.triangle.fill")

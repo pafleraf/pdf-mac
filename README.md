@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con diecinueve herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veinte herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.6, en desarrollo. Es un proyecto personal; funciona y
-> tiene 158 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.7, en desarrollo. Es un proyecto personal; funciona y
+> tiene 167 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -55,6 +55,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | Editar PDF | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
 | | Recortar PDF | Quita márgenes o deja solo la zona que elijas | PDFKit |
+| Revisar PDF | Comparar PDF | Marca las diferencias de texto entre dos versiones | PDFKit, Vision |
 
 ![Comprimir PDF con el panel de análisis y la comparación de perfiles](docs/capturas/comprimir.jpg)
 
@@ -329,6 +330,25 @@ texto sigue siendo texto y los enlaces funcionan. Las páginas giradas se
 recortan según se ven. La copia se guarda con `-recortado` junto al original
 y se comprueba al volver a abrirla.
 
+### Comparar PDF
+
+![Comparar PDF con dos versiones de un contrato ficticio lado a lado](docs/capturas/comparar.jpg)
+
+Se eligen dos PDF, el original y la versión nueva, y se compara su texto
+palabra a palabra. Las páginas sin texto (escaneos) se leen con Vision.
+
+- A la izquierda, la lista de cambios: cambiado, añadido o quitado, con la
+  página y el texto de antes y de después.
+- A la derecha, las dos versiones lado a lado: en rojo lo quitado del original
+  y en verde lo añadido en la nueva. Al elegir un cambio, las dos saltan a él.
+- «Guardar informe…» crea un PDF con la lista y las dos versiones marcadas,
+  con el número de cada cambio en el margen y un índice para ir a cada parte.
+
+Las comillas y guiones tipográficos («», “”, –) cuentan igual que los rectos,
+y un cambio de saltos de línea no es un cambio. Cuando un trozo quitado o
+añadido podría empezar en varios sitios, se coloca para que empiece y acabe
+en final de frase.
+
 ### Proteger con contraseña
 
 Una sola herramienta que pone o quita la protección según el PDF. Cifra con
@@ -408,6 +428,7 @@ pdf-mac/
 │   ├── CapaPagina.swift        Capa que se dibuja encima de cada página
 │   ├── Sellos.swift            Marca de agua y numeración
 │   ├── Recorte.swift           Recortar con la caja de recorte
+│   ├── Comparador.swift        Comparar el texto e informe de cambios
 │   ├── Conversiones.swift      PDF a imagen e imagen a PDF
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
 │   ├── ConversorMarkdown.swift PDF a Markdown con Vision y el texto del PDF
@@ -440,7 +461,7 @@ pdf-mac/
 
 ## Pruebas
 
-158 pruebas en 23 grupos, con Swift Testing. Antes de la primera vez hay que
+167 pruebas en 24 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -495,6 +516,7 @@ derecha de la ventana principal.
 - **0.1.4** (13-dic-2026): Reparar PDF, en «Optimizar PDF».
 - **0.1.5** (13-dic-2026): HTML a PDF, en «Convertir PDF».
 - **0.1.6** (13-dic-2026): Recortar PDF, en «Editar PDF».
+- **0.1.7** (13-dic-2026): categoría «Revisar PDF» con Comparar PDF.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -526,6 +548,10 @@ derecha de la ventana principal.
   herramienta `sips` de macOS dibuja mal los PDF recortados (ignora el
   desplazamiento del recorte), aunque Vista Previa, Quick Look y Ghostscript
   los muestran bien.
+- **Comparar PDF solo mira el texto**: no ve cambios de formato, colores ni
+  imágenes. Un párrafo que cambia de sitio sale como quitado en un lado y
+  añadido en otro. Con escaneos, un error de lectura de Vision sale como
+  cambio; no se ha probado a mano con escaneos reales.
 - **PDFKit guarda en PDF 1.3.** Unir, dividir, OCR, marca de agua, numeración
   y firma producen PDF 1.3. Se abren bien en cualquier lector.
 - **Comprimir quita los límites** de impresión y copia de los PDF que solo

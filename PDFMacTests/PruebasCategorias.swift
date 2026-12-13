@@ -3,9 +3,9 @@ import Testing
 @testable import PDF_Mac
 
 @Suite struct PruebasCategorias {
-    @Test func todosMuestraLasDiecinueveEnSuOrden() {
+    @Test func todosMuestraLasVeinteEnSuOrden() {
         #expect(Herramienta.lista(nil) == Herramienta.allCases)
-        #expect(Herramienta.lista(nil).count == 19)
+        #expect(Herramienta.lista(nil).count == 20)
     }
 
     @Test func cadaCategoriaTieneLasSuyas() {
@@ -14,7 +14,8 @@ import Testing
         #expect(Herramienta.lista(.convertir) == [.pdfAImagen, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .pdfA])
         #expect(Herramienta.lista(.seguridad) == [.proteger, .firmar, .censurar])
         #expect(Herramienta.lista(.editar) == [.marcaDeAgua, .numerar, .recortar])
-        #expect(Categoria.allCases.map(\.nombre) == ["Ordenar PDF", "Optimizar PDF", "Convertir PDF", "Seguridad PDF", "Editar PDF"])
+        #expect(Herramienta.lista(.revisar) == [.comparar])
+        #expect(Categoria.allCases.map(\.nombre) == ["Ordenar PDF", "Optimizar PDF", "Convertir PDF", "Seguridad PDF", "Editar PDF", "Revisar PDF"])
     }
 
     @Test func cadaHerramientaEstaEnSuCategoriaYSoloEnEsa() {

@@ -25,6 +25,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.4: Reparar PDF.
 - 0.1.5: HTML a PDF.
 - 0.1.6: Recortar PDF.
+- 0.1.7: categoría «Revisar PDF» con Comparar PDF.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -921,3 +922,38 @@ Herramienta nueva en «Editar PDF». Solo usa PDFKit.
   bien; `sips` no, porque ignora el desplazamiento.
 - El mismo PDF en automático: cada página queda ajustada a su texto, con 3 mm
   alrededor.
+
+## Comparar PDF (13-dic-2026, versión 0.1.7)
+
+Herramienta nueva y categoría nueva, «Revisar PDF»: no encajaba en las otras
+cinco, porque no cambia el documento. Solo usa PDFKit y, para los escaneos,
+Vision.
+
+- **Texto.** Se reutiliza `Censura.leer`, que saca el texto de cada página
+  y reconoce con Vision las que no tienen. Se parte en palabras (cualquier
+  cosa entre espacios) y se normalizan comillas, guiones y acentos
+  compuestos, para que no salgan como cambios.
+- **Diferencias.** `difference(from:)` de Swift (Myers) sobre las palabras.
+  Las posiciones quitadas y añadidas se agrupan en bloques seguidos: un bloque
+  con las dos cosas es «cambiado», y con una sola, «quitado» o «añadido».
+- **Dónde cortar.** Al quitar «Cláusula 6. … por escrito.» entre dos
+  cláusulas, la diferencia es igual de válida como «6. … escrito. Cláusula».
+  Salía así en la app. Ahora los bloques solo quitados o solo añadidos se
+  desplazan dentro de lo que es igual y se quedan donde empiecen y acaben en
+  final de frase.
+- **Marcas.** Solo se calculan los rectángulos de las palabras que cambian,
+  con `Censura.marcos` (una caja por línea). En la app van como notas
+  cuadradas de PDFKit sobre una copia en memoria; el original no se toca.
+- **Informe.** Un resumen hecho con Core Text y las dos versiones con las
+  marcas dibujadas en una capa (`DocumentoConCapas`). Se junta todo en un
+  documento nuevo: al añadir el índice a un PDF abierto desde un archivo, el
+  índice no llegaba a guardarse.
+
+### Verificado en la app
+
+- Dos versiones de un contrato ficticio de dos páginas: 5 cambios (dos
+  cifras, una cláusula quitada, una añadida y «diligencia debida» →
+  «máxima diligencia» en la página 2). Al elegir el último, las dos vistas
+  saltan a la página 2.
+- El informe: 5 páginas, con el resumen y las marcas en su sitio. Salía la
+  fecha en inglés y «1 añadidos»; corregido.
