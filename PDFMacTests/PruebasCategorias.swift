@@ -13,15 +13,16 @@ import Testing
         #expect(Herramienta.lista(.optimizar) == [.comprimir, .ocr])
         #expect(Herramienta.lista(.convertir) == [.pdfAImagen, .imagenAPDF, .officeAPDF, .pdfAMarkdown, .pdfA])
         #expect(Herramienta.lista(.seguridad) == [.proteger, .firmar, .censurar])
-        #expect(Categoria.allCases.map(\.nombre) == ["Ordenar PDF", "Optimizar PDF", "Convertir PDF", "Seguridad PDF"])
+        #expect(Herramienta.lista(.editar) == [.marcaDeAgua, .numerar])
+        #expect(Categoria.allCases.map(\.nombre) == ["Ordenar PDF", "Optimizar PDF", "Convertir PDF", "Seguridad PDF", "Editar PDF"])
     }
 
-    @Test func lasSinCategoriaSoloEstanEnTodos() {
-        let sinCategoria = Herramienta.allCases.filter { $0.categoria == nil }
-        #expect(sinCategoria == [.marcaDeAgua, .numerar])
-        for herramienta in sinCategoria {
-            #expect(Categoria.allCases.allSatisfy { !Herramienta.lista($0).contains(herramienta) })
+    @Test func cadaHerramientaEstaEnSuCategoriaYSoloEnEsa() {
+        for herramienta in Herramienta.allCases {
+            let dondeSale = Categoria.allCases.filter { Herramienta.lista($0).contains(herramienta) }
+            #expect(dondeSale == [herramienta.categoria])
         }
+        #expect(Categoria.allCases.allSatisfy { !Herramienta.lista($0).isEmpty })
     }
 
     /// Lo que se ve abajo a la derecha sale de la configuración de la app.

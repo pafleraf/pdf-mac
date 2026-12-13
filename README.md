@@ -9,7 +9,7 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.2, en desarrollo. Es un proyecto personal; funciona y
+> Estado: versión 0.1.3, en desarrollo. Es un proyecto personal; funciona y
 > tiene 137 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
@@ -31,8 +31,8 @@ ordenador.
 
 ## Herramientas
 
-La ventana principal tiene una barra arriba para filtrar por categoría. Las
-herramientas que aún no tienen categoría solo aparecen en «Todos».
+La ventana principal tiene una barra arriba para filtrar por categoría.
+Cada herramienta está en una categoría, y «Todos» las muestra todas.
 
 | Categoría | Herramienta | Qué hace | Motor |
 |---|---|---|---|
@@ -50,7 +50,7 @@ herramientas que aún no tienen categoría solo aparecen en «Todos».
 | Seguridad PDF | Proteger con contraseña | Pone o quita la contraseña y los límites de impresión y copia | qpdf (AES-256) |
 | | Firmar | Dibujas tu firma una vez y la colocas en la página que quieras | PDFKit |
 | | Censurar PDF | Tapa nombres, DNI, teléfonos u otras zonas sin que quede nada debajo | PDFKit, Vision |
-| Solo en «Todos» | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
+| Editar PDF | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
 
 ![Comprimir PDF con el panel de análisis y la comparación de perfiles](docs/capturas/comprimir.jpg)
@@ -368,8 +368,8 @@ pdf-mac/
 ### Añadir una herramienta o una categoría
 
 1. Añade un caso a `Herramienta` en `PDFMac/Herramienta.swift`, con su nombre,
-   descripción, símbolo SF Symbols y categoría (o `nil` para que solo salga en
-   «Todos»).
+   descripción, símbolo SF Symbols y categoría. La categoría es obligatoria:
+   sin ella no compila. Si no encaja en ninguna, crea una nueva.
 2. Crea su vista en `PDFMac/Herramientas/` y enlázala en `VistaPrincipal`.
 3. Para una categoría nueva, basta un caso más en `Categoria`: la barra se
    actualiza sola.
@@ -428,6 +428,7 @@ derecha de la ventana principal.
 - **0.1.0** (9-dic-2026): las catorce herramientas y la barra de categorías.
 - **0.1.1** (12-dic-2026): PDF a Markdown.
 - **0.1.2** (12-dic-2026): Censurar PDF y la categoría «Seguridad PDF».
+- **0.1.3** (12-dic-2026): categoría «Editar PDF» con Marca de agua y Numerar páginas; ya no hay herramientas sin categoría.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.

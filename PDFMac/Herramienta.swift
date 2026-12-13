@@ -1,9 +1,10 @@
 import Foundation
 
 /// Categorías de la barra de la ventana principal. «Todos» no es una de
-/// ellas: muestra todas las herramientas, tengan categoría o no.
+/// ellas: muestra todas las herramientas. Cada herramienta tiene que estar
+/// en una categoría.
 enum Categoria: String, CaseIterable, Identifiable, Sendable {
-    case ordenar, optimizar, convertir, seguridad
+    case ordenar, optimizar, convertir, seguridad, editar
 
     var id: String { rawValue }
 
@@ -13,6 +14,7 @@ enum Categoria: String, CaseIterable, Identifiable, Sendable {
         case .optimizar: "Optimizar PDF"
         case .convertir: "Convertir PDF"
         case .seguridad: "Seguridad PDF"
+        case .editar: "Editar PDF"
         }
     }
 }
@@ -103,14 +105,14 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Como mucho una. Sin categoría, solo aparece en «Todos».
-    var categoria: Categoria? {
+    /// Exactamente una: no hay herramientas solo en «Todos».
+    var categoria: Categoria {
         switch self {
         case .unir, .dividir, .rotar, .organizar: .ordenar
         case .comprimir, .ocr: .optimizar
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .pdfAMarkdown, .pdfA: .convertir
         case .proteger, .firmar, .censurar: .seguridad
-        case .marcaDeAgua, .numerar: nil
+        case .marcaDeAgua, .numerar: .editar
         }
     }
 

@@ -21,6 +21,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
 - 0.1.2: Censurar PDF y la categoría «Seguridad PDF».
+- 0.1.3: categoría «Editar PDF»; todas las herramientas tienen categoría.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -796,3 +797,13 @@ página girada con un rectángulo a mano y una página escaneada.
   300 KB, contra 2 KB del original.
 
 Sin verificar a mano: un escaneo y un PDF largo en la app.
+
+## Categoría «Editar PDF» (12-dic-2026, versión 0.1.3)
+
+Marca de agua y Numerar páginas eran las únicas que solo salían en «Todos».
+Ahora forman «Editar PDF», como en iLovePDF, la última de la barra. Rotar se
+queda en Ordenar, junto a Organizar páginas, que también gira.
+
+`Herramienta.categoria` ya no es opcional: una herramienta nueva sin
+categoría no compila. La prueba de categorías comprueba que cada herramienta
+sale en la suya y solo en esa, y que no hay categorías vacías.
