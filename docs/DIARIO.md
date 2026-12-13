@@ -24,6 +24,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.3: categoría «Editar PDF»; todas las herramientas tienen categoría.
 - 0.1.4: Reparar PDF.
 - 0.1.5: HTML a PDF.
+- 0.1.6: Recortar PDF.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -887,3 +888,36 @@ responde sin dejar nada.
 - es.wikipedia.org/wiki/Portable_Document_Format: «PDF - Wikipedia, la
   enciclopedia libre.pdf» en Descargas, 8 páginas A4, igual que la imprime
   Safari.
+
+## Recortar PDF (13-dic-2026, versión 0.1.6)
+
+Herramienta nueva en «Editar PDF». Solo usa PDFKit.
+
+- **Caja de recorte.** Se cambia la `/CropBox` de cada página y nada más,
+  como hacen Vista Previa e iLovePDF. El contenido no se toca: texto, enlaces
+  y calidad se quedan igual, y lo de fuera sigue en el archivo.
+- **Márgenes según se ve la página.** El usuario piensa en la página girada;
+  la caja se guarda sin girar. `Recorte.cajaNueva` traduce los cuatro
+  márgenes según el giro (PDF gira en el sentido de las agujas del reloj). La
+  prueba pone un cuadrado rojo arriba a la izquierda, gira la página 0, 90,
+  180 y 270° y comprueba que al dejar solo la esquina donde se ve, el rojo
+  sigue ahí, y que con la esquina opuesta desaparece.
+- **Automático.** La página se dibuja a 72 ppp y se busca el primer y el
+  último píxel que no sea casi blanco (< 245) en cada dirección. Una página
+  en blanco se deja igual. El recorte nunca baja de 1 cm por lado.
+- **Comprobación.** Tras guardar se vuelve a abrir y se mira que cada caja
+  coincida, con medio punto de margen.
+- **Ghostscript conserva el recorte**: Comprimir o Reparar un PDF recortado
+  no lo deshace.
+
+### Verificado en la app
+
+- El recuadro se dibuja arrastrando y sus bordes se mueven; los milímetros se
+  actualizan solos. Al principio no respondía: sin recuadro, la capa que
+  recibe el arrastre no medía nada. También se corrigió que la sombra de la
+  página oscurecía el interior del recuadro.
+- Licencias de Xcode (15 páginas) con recuadro: `/CropBox [48.9 349.6 556.1
+  734.6]`, justo los milímetros pedidos. Quick Look y Ghostscript lo muestran
+  bien; `sips` no, porque ignora el desplazamiento.
+- El mismo PDF en automático: cada página queda ajustada a su texto, con 3 mm
+  alrededor.

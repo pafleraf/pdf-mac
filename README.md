@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con dieciocho herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con diecinueve herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.5, en desarrollo. Es un proyecto personal; funciona y
-> tiene 150 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.6, en desarrollo. Es un proyecto personal; funciona y
+> tiene 158 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -54,6 +54,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | | Censurar PDF | Tapa nombres, DNI, teléfonos u otras zonas sin que quede nada debajo | PDFKit, Vision |
 | Editar PDF | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
+| | Recortar PDF | Quita márgenes o deja solo la zona que elijas | PDFKit |
 
 ![Comprimir PDF con el panel de análisis y la comparación de perfiles](docs/capturas/comprimir.jpg)
 
@@ -309,6 +310,25 @@ desplazada.
 - **Numeración:** seis posiciones y cuatro formatos («3», «Página 3», «Página 3
   de 12», «3 / 12»), con primer número y página de inicio a elegir.
 
+### Recortar PDF
+
+![Recortar PDF con un recuadro dibujado sobre la página](docs/capturas/recortar.jpg)
+
+Dos maneras:
+
+- **Con un recuadro:** se dibuja sobre la vista previa y se ajusta arrastrando
+  sus bordes, o se escriben los márgenes en milímetros. Se quitan los mismos
+  márgenes en todas las páginas elegidas.
+- **Quitar márgenes en blanco:** cada página se ajusta a lo que tiene escrito o
+  dibujado, con un borde de 0 a 20 mm. Las páginas en blanco se dejan como
+  están y el aviso las cuenta.
+
+Se aplica a todas las páginas o solo a las que se escriban («1-3, 5»). Solo
+cambia la caja de recorte de cada página: no se redibuja nada, así que el
+texto sigue siendo texto y los enlaces funcionan. Las páginas giradas se
+recortan según se ven. La copia se guarda con `-recortado` junto al original
+y se comprueba al volver a abrirla.
+
 ### Proteger con contraseña
 
 Una sola herramienta que pone o quita la protección según el PDF. Cifra con
@@ -387,6 +407,7 @@ pdf-mac/
 │   ├── Reconocedor.swift       OCR con Vision
 │   ├── CapaPagina.swift        Capa que se dibuja encima de cada página
 │   ├── Sellos.swift            Marca de agua y numeración
+│   ├── Recorte.swift           Recortar con la caja de recorte
 │   ├── Conversiones.swift      PDF a imagen e imagen a PDF
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
 │   ├── ConversorMarkdown.swift PDF a Markdown con Vision y el texto del PDF
@@ -419,7 +440,7 @@ pdf-mac/
 
 ## Pruebas
 
-150 pruebas en 22 grupos, con Swift Testing. Antes de la primera vez hay que
+158 pruebas en 23 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -473,6 +494,7 @@ derecha de la ventana principal.
 - **0.1.3** (12-dic-2026): categoría «Editar PDF» con Marca de agua y Numerar páginas; ya no hay herramientas sin categoría.
 - **0.1.4** (13-dic-2026): Reparar PDF, en «Optimizar PDF».
 - **0.1.5** (13-dic-2026): HTML a PDF, en «Convertir PDF».
+- **0.1.6** (13-dic-2026): Recortar PDF, en «Editar PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -499,6 +521,11 @@ derecha de la ventana principal.
 - **PDF a Word** no existe: el resultado nunca queda exacto y se ha dejado
   fuera por ahora.
 - **La firma no es una firma digital** con certificado.
+- **Recortar oculta, no borra.** Lo que queda fuera del recorte sigue en el
+  archivo y se puede recuperar; para quitar datos de verdad está Censurar. La
+  herramienta `sips` de macOS dibuja mal los PDF recortados (ignora el
+  desplazamiento del recorte), aunque Vista Previa, Quick Look y Ghostscript
+  los muestran bien.
 - **PDFKit guarda en PDF 1.3.** Unir, dividir, OCR, marca de agua, numeración
   y firma producen PDF 1.3. Se abren bien en cualquier lector.
 - **Comprimir quita los límites** de impresión y copia de los PDF que solo
