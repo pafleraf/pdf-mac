@@ -29,6 +29,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.8: Extraer imágenes.
 - 0.1.9: Rellenar formularios.
 - 0.1.10: Añadir texto.
+- 0.1.11: Limpiar datos ocultos.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1127,3 +1128,80 @@ LibreOffice y sin ningún campo:
   lo lleva a la copia.
 
 Siete pruebas en «Añadir texto».
+
+## Limpiar datos ocultos (20-dic-2026, versión 0.1.11)
+
+En «Seguridad PDF». Lee y limpia con qpdf, sin PDFKit para escribir: PDFKit
+al guardar mezcla lo que quiere conservar y no deja quitar cosas sueltas.
+
+Para leer, `qpdf --json-output` da todos los objetos del archivo. De ahí salen
+la información del documento, los árboles de nombres (adjuntos y JavaScript
+con nombre), las anotaciones de cada página y, recorriendo todos los objetos,
+cada `/Metadata`, `/PieceInfo`, `/AA` y acción de JavaScript o de abrir un
+programa. El autor y el programa del XMP se sacan del flujo con
+`--show-object … --filtered-stream-data`. Las versiones anteriores se cuentan
+por los `startxref` del archivo, menos uno si está linealizado (esos traen
+dos sin ser una versión anterior).
+
+Para limpiar se escribe un parche con solo los objetos que cambian y se pasa
+a `qpdf --update-from-json`. Lo que se comprobó antes de escribir el motor:
+
+- Un flujo enviado solo con su diccionario conserva sus datos.
+- Un tráiler sin `/Info` quita la información entera. `--remove-info` deja
+  `/ModDate`, así que no se usa.
+- qpdf escribe el archivo de nuevo: desaparecen las versiones anteriores y los
+  objetos a los que ya no apunta nada, como el texto viejo de una página.
+
+Las ventanitas de los comentarios (`/Popup`) se quitan con su comentario. Si
+se quedaran, su `/Parent` seguiría apuntando al comentario y qpdf lo
+conservaría dentro del archivo.
+
+Eso mismo pasaba por otros caminos, y lo encontró una revisión antes de dar
+la herramienta por acabada. La estructura de accesibilidad de un PDF
+etiquetado nombra cada anotación, y `/AF` lista los archivos asociados. Al
+soltar un comentario de la página, esos caminos lo mantenían dentro, y la
+comprobación final no lo veía porque lee lo mismo que lee la herramienta: por
+las páginas y el catálogo. Una prueba con esa estructura dejaba «revision»,
+«foto.jpg» y el contenido del adjunto en la copia. Ahora hay dos arreglos,
+y cada uno por separado hace fallar esa prueba si se quita el otro:
+
+- Lo que se suelta y ya no se alcanza desde el tráiler por un camino normal
+  (sin contar `/Parent`, `/P`, `/IRT`, `/Pg` ni la estructura) se deja en
+  nulo. Lo que se comparte con lo que se queda, como una fuente, se sigue
+  alcanzando y no se toca. `/AF` se quita con los adjuntos.
+- La comprobación final mira además todos los objetos de la copia, se llegue
+  a ellos o no desde las páginas.
+
+La misma revisión señaló que «lo que se ve no cambia» era falso: un
+resaltado, un sello o una firma dibujada en Vista Previa son comentarios y
+se ven. La pantalla ahora lo dice y nombra la clase de cada uno («1 nota y 1
+resaltado»). Y un PDF con contraseña solo para los permisos se abre sin
+pedir nada: se limpia bien y la copia conserva los límites (hay prueba).
+
+Pruebas con un PDF escrito byte a byte que lleva todo: información, XMP, un
+comentario con su ventanita, un enlace, un campo con «Pepe», un adjunto en el
+documento y otro en la página, JavaScript al abrir y en `/AA`, datos del
+programa, una miniatura, un marcador y una versión anterior de la página con
+«Dato secreto antiguo». Para buscar restos en la copia se descomprime antes
+con `qpdf --qdf`; si no, un flujo comprimido escondería el texto y la prueba
+pasaría sin mirar nada.
+
+### Verificado en la app
+
+- El PDF de prueba: la lista sale con todo y la versión anterior. Con
+  «Información del documento» desmarcada, la copia conserva título y autor y
+  no tiene nada más: ni «secreto», ni el JavaScript, ni el adjunto, ni el XMP
+  (buscado en la copia descomprimida). El texto que se ve sigue.
+- El impreso ficticio de LibreOffice con una nota y un resaltado puestos con
+  PDFKit, como hace Vista Previa: salen la información (autor, LibreOffice,
+  fecha), el XMP, «2 comentarios en la página 1: 1 nota y 1 resaltado» y los
+  marcadores, sin marcar.
+  En la copia no hay metadatos ni rastro de la nota ni de LibreOffice, el
+  texto que saca pdfplumber es igual al del original, los marcadores siguen y
+  `qpdf --check` no da avisos.
+- Dos textos que se corrigieron al verlos: «1 comentario en la página 1: 1» y
+  el mensaje final con los nombres en minúsculas («descripción xmp»). Ahora
+  dice «Quitado: la información del documento, la descripción XMP y los
+  comentarios».
+
+Nueve pruebas en «Limpiar datos ocultos».

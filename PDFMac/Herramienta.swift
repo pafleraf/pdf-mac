@@ -44,6 +44,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case proteger
     case firmar
     case censurar
+    case limpiar
     case pdfA
     case comparar
 
@@ -72,6 +73,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .proteger: "Proteger con contraseña"
         case .firmar: "Firmar"
         case .censurar: "Censurar PDF"
+        case .limpiar: "Limpiar datos ocultos"
         case .pdfA: "Convertir a PDF/A"
         case .comparar: "Comparar PDF"
         }
@@ -100,6 +102,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .proteger: "Pide contraseña para abrir el PDF, o se la quita."
         case .firmar: "Dibuja tu firma y colócala en una página."
         case .censurar: "Tapa nombres, DNI y otros datos sin que quede nada debajo."
+        case .limpiar: "Quita autor, fechas, comentarios, adjuntos y otros datos que no se ven."
         case .pdfA: "Formato de archivo para guardar a largo plazo."
         case .comparar: "Marca las diferencias de texto entre dos versiones."
         }
@@ -129,6 +132,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .proteger: "lock"
         case .firmar: "signature"
         case .censurar: "text.redaction"
+        case .limpiar: "eye.slash"
         case .pdfA: "archivebox"
         case .comparar: "rectangle.split.2x1"
         }
@@ -140,7 +144,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: .ordenar
         case .comprimir, .reparar, .ocr: .optimizar
         case .pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .pdfA: .convertir
-        case .proteger, .firmar, .censurar: .seguridad
+        case .proteger, .firmar, .censurar, .limpiar: .seguridad
         case .marcaDeAgua, .numerar, .recortar, .rellenar, .anadirTexto: .editar
         case .comparar: .revisar
         }
@@ -157,7 +161,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr, .pdfAMarkdown: 3
-        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes, .rellenar, .anadirTexto: 4
+        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes, .rellenar, .anadirTexto, .limpiar: 4
         }
     }
 

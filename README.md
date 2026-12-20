@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veintitrés herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veinticuatro herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.10, en desarrollo. Es un proyecto personal; funciona y
-> tiene 192 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.11, en desarrollo. Es un proyecto personal; funciona y
+> tiene 201 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -53,6 +53,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | Seguridad PDF | Proteger con contraseña | Pone o quita la contraseña y los límites de impresión y copia | qpdf (AES-256) |
 | | Firmar | Dibujas tu firma una vez y la colocas en la página que quieras | PDFKit |
 | | Censurar PDF | Tapa nombres, DNI, teléfonos u otras zonas sin que quede nada debajo | PDFKit, Vision |
+| | Limpiar datos ocultos | Quita autor, fechas, comentarios, adjuntos, JavaScript y versiones anteriores que no se ven | qpdf |
 | Editar PDF | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
 | | Recortar PDF | Quita márgenes o deja solo la zona que elijas | PDFKit |
@@ -492,6 +493,45 @@ Al guardar:
 
 Se guarda junto al original como `informe-censurado.pdf`.
 
+### Limpiar datos ocultos
+
+![Limpiar datos ocultos con lo que lleva un impreso ficticio](docs/capturas/limpiar.jpg)
+
+Al abrir el PDF enseña lo que lleva dentro y no se ve en las páginas:
+
+- La información del documento: título, autor, asunto, palabras clave, el
+  programa con que se hizo y las fechas.
+- La descripción XMP, con el autor y el programa si los tiene.
+- Comentarios, contados por página y por clase (notas, resaltados, sellos,
+  dibujos a mano…). Los enlaces y los campos del formulario no cuentan.
+- Archivos adjuntos, con su nombre: los del documento, los pegados en una
+  página y los asociados (`/AF`, como en las facturas electrónicas).
+- JavaScript y acciones automáticas (al abrir, al cerrar, al pasar por una
+  página) y las que abren otro programa.
+- Datos privados que guarda el programa que lo hizo (`PieceInfo`) y las
+  miniaturas de las páginas.
+- Los marcadores, que suelen servir para algo y por eso salen sin marcar.
+- Versiones anteriores: un PDF guardado encima de sí mismo conserva lo que
+  tenía antes, a veces con texto que luego se borró.
+
+Cada cosa tiene su interruptor. La copia la escribe qpdf entera de nuevo, así
+que las versiones anteriores se van siempre. Lo que se quita deja de estar en
+el archivo, también si otro objeto lo seguía nombrando (la estructura de
+accesibilidad nombra los comentarios, por ejemplo). Después se vuelve a leer
+la copia y se miran todos sus objetos: si queda algo de lo marcado o alguna
+versión anterior, no se guarda. El mensaje final dice lo que se ha quitado.
+
+El texto y las imágenes de las páginas no cambian, y los enlaces y los campos
+del formulario se quedan con lo que tengan escrito. Los comentarios sí se ven
+(un resaltado, un sello, una firma dibujada en Vista Previa), así que al
+quitarlos desaparecen de la página. Un PDF que se abre sin contraseña pero
+tiene límites de impresión o copia los conserva en la copia limpia. Para fijar los campos está «Rellenar
+formularios» con «Que no se pueda cambiar», y para tapar un dato del texto,
+«Censurar PDF». Si el PDF tiene capas ocultas, se avisa, porque pueden
+esconder contenido dentro de las páginas.
+
+Se guarda junto al original como `informe-limpio.pdf`.
+
 ## Arquitectura
 
 App de una sola ventana en SwiftUI con Swift 6 (concurrencia estricta). La
@@ -525,6 +565,7 @@ pdf-mac/
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
 │   ├── ConversorMarkdown.swift PDF a Markdown con Vision y el texto del PDF
 │   ├── Censura.swift           Censurar: buscar, detectar, tapar y comprobar
+│   ├── Limpieza.swift          Leer y quitar los datos ocultos con qpdf
 │   ├── ConversorHTML.swift     HTML a PDF con WebKit
 │   ├── Reparador.swift         Reparar con qpdf y Ghostscript
 │   ├── ConversorPDFA.swift     PDF/A con qpdf, Ghostscript y veraPDF
@@ -553,7 +594,7 @@ pdf-mac/
 
 ## Pruebas
 
-192 pruebas en 27 grupos, con Swift Testing. Antes de la primera vez hay que
+201 pruebas en 28 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -612,6 +653,7 @@ derecha de la ventana principal.
 - **0.1.8** (13-dic-2026): Extraer imágenes, en «Convertir PDF».
 - **0.1.9** (20-dic-2026): Rellenar formularios, en «Editar PDF».
 - **0.1.10** (20-dic-2026): Añadir texto, en «Editar PDF».
+- **0.1.11** (20-dic-2026): Limpiar datos ocultos, en «Seguridad PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -635,6 +677,12 @@ derecha de la ventana principal.
   la «Z» de un DNI salió como «2») y entonces la detección no lo ve. Las
   páginas censuradas pesan más (unos 150 KB cada una) y pierden la nitidez del
   texto vectorial.
+- **Limpiar datos ocultos** no entra en las páginas ni en las imágenes: los
+  datos EXIF dentro de una foto JPG (cámara, fecha, a veces el lugar), el
+  contenido de las capas ocultas y lo que haya fuera del recorte se quedan.
+  Tampoco quita la estructura de accesibilidad ni los nombres de las fuentes.
+  Un PDF con firma digital pierde la validez de la firma al limpiarlo, y los
+  datos de quien firmó siguen dentro.
 - **PDF a Word** no existe: el resultado nunca queda exacto y se ha dejado
   fuera por ahora.
 - **La firma no es una firma digital** con certificado.
