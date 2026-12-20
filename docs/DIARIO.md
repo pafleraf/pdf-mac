@@ -28,6 +28,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.7: categoría «Revisar PDF» con Comparar PDF.
 - 0.1.8: Extraer imágenes.
 - 0.1.9: Rellenar formularios.
+- 0.1.10: Añadir texto.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1063,3 +1064,66 @@ de un HTML (nueve campos):
 - Un PDF sin campos da el error «Este PDF no tiene campos para rellenar».
 
 Nueve pruebas en «Rellenar formularios».
+
+## Añadir texto (20-dic-2026, versión 0.1.10)
+
+En «Editar PDF». Sirve para los impresos que no tienen campos y para escribir
+en cualquier PDF. Usa la misma capa que Marca de agua y Firmar
+(`CapaPagina`): lo añadido se dibuja en el espacio de la página tal como se
+ve, ya girada, así que las páginas giradas no necesitan cuentas aparte.
+
+Qué se puede poner: texto (tamaño, color, negrita, una o varias líneas),
+marcas ✓ y ✗, imágenes PNG o JPG, recuadros, líneas, flechas y «tapar en
+blanco». El texto se dibuja con Core Text y en el PDF queda como texto de
+verdad, con Helvetica incrustada: pdfplumber lo saca con tildes y Ñ.
+
+Las imágenes JPG y PNG derechas se guardan con sus bytes tal cual. Si la foto
+trae una orientación EXIF distinta de la normal (las del móvil), se dibuja
+otra vez derecha en PNG antes de ponerla.
+
+Antes de escribir la pantalla se probó el motor solo, con una muestra que
+llevaba todo en una página normal y en otra girada: pdfium y Ghostscript la
+dibujaban igual y qpdf no veía errores. La flecha no salía: un `CGRect` con
+ancho o alto negativo devuelve `maxX` y `maxY` ya ordenados, y la punta caía
+donde no era. Ahora las líneas usan su origen más su tamaño (`desde` y
+`hasta`), y una prueba dibuja una línea al revés y mira su punto medio.
+
+Pruebas a mano con un impreso de autorización ficticio, hecho con
+LibreOffice y sin ningún campo:
+
+- Al hacer clic aparecía el recuadro para escribir, pero lo tecleado no
+  llegaba. Había dos causas. La página y el editor se peleaban por el foco, y
+  el editor estaba movido con `offset`, que mueve el dibujo pero no la zona
+  que recibe los clics: el clic caía en la página y cerraba la edición. Ahora
+  el editor se coloca con `position` y un clic dentro del texto que se está
+  escribiendo no llega a la página.
+- Esc dentro del texto no lo terminaba (en `TextEditor` no llega como
+  `onExitCommand`); ahora lo recoge la página.
+- Después de elegir una imagen en el panel de abrir, las flechas del teclado
+  y la tecla de borrar dejaban de responder: el foco real se había ido,
+  aunque la vista seguía creyendo que lo tenía. Cada clic en la página lo
+  vuelve a pedir. La tecla de borrar llega como orden y no como pulsación, así
+  que también se recoge con `onDeleteCommand`.
+- Nombre, DNI, teléfono, dos líneas de observaciones, una marca, una flecha y
+  un sello en PNG con transparencia. Mover con el ratón y con mayúsculas y
+  flecha, borrar el DNI con la tecla de borrar y recuperarlo con ⌘Z
+  funcionan.
+- Un recuadro rojo alrededor de las observaciones y «Tapar en blanco» sobre
+  «Medicación». Al guardar sale el aviso de que lo tapado sigue en el
+  archivo, y es verdad: no se ve en pdfium, pero pdfplumber saca la palabra.
+- La copia `-editado` se ve igual en la app, en pdfium y en Ghostscript, y
+  pdfplumber saca todo el texto escrito. `qpdf --check` da el aviso «object
+  has offset 0» en tres objetos. Sale igual al dibujar cualquier capa sobre
+  este PDF de LibreOffice con un `PDFPage` propio y no al guardarlo con
+  PDFKit sin capa, así que viene de PDFKit y seguramente sale también con
+  Marca de agua y Firmar (no se ha mirado); qpdf y los visores lo leen bien.
+- ⌘Z mientras se escribe no deshacía nada útil y dejaba el botón Deshacer
+  compitiendo con el editor. Ahora el botón se apaga mientras se escribe; al
+  terminar el texto, ⌘Z lo quita entero.
+- Un PDF de dos páginas con la segunda girada 90°: el texto y el sello caen
+  donde se pusieron, el texto estrechado desde su asa se parte en dos líneas,
+  el sello agrandado desde una esquina no se deforma y elegir un texto de la
+  lista salta a su página. Guardar con el teléfono todavía a medio escribir
+  lo lleva a la copia.
+
+Siete pruebas en «Añadir texto».

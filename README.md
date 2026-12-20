@@ -1,16 +1,16 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veintidós herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veintitrés herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
-Markdown), proteger, firmar, rellenar formularios y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
+Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
 internet, así que se puede usar con documentos que no deberían salir del
 ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.9, en desarrollo. Es un proyecto personal; funciona y
-> tiene 185 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.10, en desarrollo. Es un proyecto personal; funciona y
+> tiene 192 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -57,6 +57,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
 | | Recortar PDF | Quita márgenes o deja solo la zona que elijas | PDFKit |
 | | Rellenar formularios | Escribe en los campos de un impreso PDF y guarda una copia | PDFKit, qpdf |
+| | Añadir texto | Escribe, marca casillas o pon imágenes y flechas en cualquier sitio de la página | PDFKit, Core Text |
 | Revisar PDF | Comparar PDF | Marca las diferencias de texto entre dos versiones | PDFKit, Vision |
 
 ![Comprimir PDF con el panel de análisis y la comparación de perfiles](docs/capturas/comprimir.jpg)
@@ -385,6 +386,39 @@ rellenan los normales y al guardar se quita el XFA, para que ningún visor
 enseñe la versión antigua. Los campos de firma digital aparecen en la lista,
 pero no se rellenan: para una firma dibujada está «Firmar».
 
+### Añadir texto
+
+![Añadir texto con un impreso sin campos relleno a mano, una marca, una flecha y un sello](docs/capturas/anadir.jpg)
+
+Es para los impresos que no traen campos (los que se imprimen para rellenar
+a boli) y para cualquier PDF en el que haga falta escribir algo. La página se
+ve en grande y a la izquierda se elige qué poner:
+
+- **Texto**: un clic donde se quiere escribir y se escribe ahí mismo. Return
+  hace otra línea; Esc o un clic fuera lo termina. Se elige tamaño, color
+  (negro, azul o rojo) y negrita.
+- **Marca ✓ y marca ✗**, para las casillas dibujadas.
+- **Imagen** (PNG o JPG), por ejemplo un sello. No se deforma al cambiar el
+  tamaño y las fotos giradas del móvil se ponen derechas.
+- **Recuadro, línea y flecha**, con tres grosores.
+- **Tapar en blanco**, un rectángulo blanco encima.
+
+Con «Elegir y mover» se arrastra lo que ya está puesto, se cambia el tamaño
+desde las esquinas (en los textos, el ancho, y el texto se reparte en
+líneas), y un segundo clic en un texto lo vuelve a editar. Las flechas del
+teclado lo mueven de punto en punto (con mayúsculas, de diez en diez), la
+tecla de borrar lo quita y ⌘Z deshace (mientras se escribe un texto, ⌘Z no
+hace nada; al terminarlo, quita el texto entero). Abajo hay una lista con todo lo
+añadido; al elegir algo de la lista, salta a su página.
+
+La copia se guarda con `-editado` junto al original. El texto se escribe con
+Helvetica incrustada, así que se puede buscar y copiar. En las páginas
+giradas todo queda donde se ve en pantalla.
+
+«Tapar en blanco» solo tapa: lo de debajo sigue en el archivo y se puede
+copiar o recuperar. Para quitar un dato de verdad está «Censurar PDF», y la
+app lo recuerda al guardar.
+
 ### Comparar PDF
 
 ![Comparar PDF con dos versiones de un contrato ficticio lado a lado](docs/capturas/comparar.jpg)
@@ -484,6 +518,7 @@ pdf-mac/
 │   ├── Sellos.swift            Marca de agua y numeración
 │   ├── Recorte.swift           Recortar con la caja de recorte
 │   ├── Formularios.swift       Leer y guardar formularios (PDFKit y qpdf)
+│   ├── Anadidos.swift          Textos, marcas, imágenes y flechas sobre la página
 │   ├── Comparador.swift        Comparar el texto e informe de cambios
 │   ├── Conversiones.swift      PDF a imagen e imagen a PDF
 │   ├── ExtractorImagenes.swift Sacar las imágenes que lleva el PDF
@@ -518,7 +553,7 @@ pdf-mac/
 
 ## Pruebas
 
-185 pruebas en 26 grupos, con Swift Testing. Antes de la primera vez hay que
+192 pruebas en 27 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -576,6 +611,7 @@ derecha de la ventana principal.
 - **0.1.7** (13-dic-2026): categoría «Revisar PDF» con Comparar PDF.
 - **0.1.8** (13-dic-2026): Extraer imágenes, en «Convertir PDF».
 - **0.1.9** (20-dic-2026): Rellenar formularios, en «Editar PDF».
+- **0.1.10** (20-dic-2026): Añadir texto, en «Editar PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -618,6 +654,14 @@ derecha de la ventana principal.
   validaciones que algunos formularios llevan en JavaScript, ni rellena XFA ni
   firmas digitales. Solo se ha probado con formularios hechos a mano y con
   LibreOffice, no con impresos reales de la Administración.
+- **Añadir texto dibuja encima y no se puede editar después.** Lo añadido
+  queda como parte de la página: otro programa no lo deja mover ni corregir,
+  y en la app tampoco se puede recuperar al volver a abrir la copia (hay que
+  hacerlo otra vez desde el original). «Tapar en blanco» no borra lo de
+  debajo. Con el impreso de LibreOffice de las pruebas, `qpdf --check` da un
+  aviso menor («object has offset 0»). Sale igual con cualquier capa dibujada
+  por PDFKit sobre ese archivo, así que probablemente también con Marca de
+  agua y Firmar; qpdf y los visores lo leen bien.
   Al abrir y al guardar, PDFKit vuelve a dibujar todos los textos y listas
   que tienen algo escrito, así que pueden cambiar un poco de aspecto (letra,
   margen) respecto al original.

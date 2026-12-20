@@ -12,8 +12,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     ARCHS: arm64
-    MARKETING_VERSION: "0.1.9"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "0.1.10"
+    CURRENT_PROJECT_VERSION: "11"
     # Firma local (ad hoc): suficiente para uso propio y del entorno.
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
