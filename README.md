@@ -1,16 +1,16 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veintiuna herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veintidós herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
-Markdown), proteger, firmar y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
+Markdown), proteger, firmar, rellenar formularios y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
 internet, así que se puede usar con documentos que no deberían salir del
 ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.8, en desarrollo. Es un proyecto personal; funciona y
-> tiene 176 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.9, en desarrollo. Es un proyecto personal; funciona y
+> tiene 185 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -56,6 +56,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | Editar PDF | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
 | | Recortar PDF | Quita márgenes o deja solo la zona que elijas | PDFKit |
+| | Rellenar formularios | Escribe en los campos de un impreso PDF y guarda una copia | PDFKit, qpdf |
 | Revisar PDF | Comparar PDF | Marca las diferencias de texto entre dos versiones | PDFKit, Vision |
 
 ![Comprimir PDF con el panel de análisis y la comparación de perfiles](docs/capturas/comprimir.jpg)
@@ -104,7 +105,7 @@ Programas externos, según las herramientas que quieras usar:
 | Programa | Para qué | Instalación | Tamaño aprox. |
 |---|---|---|---|
 | Ghostscript | Comprimir, Reparar y PDF/A | `brew install ghostscript` | 200 MB |
-| qpdf | Contraseñas, Reparar y PDF/A | `brew install qpdf` | 20 MB |
+| qpdf | Contraseñas, Reparar, PDF/A y casillas de formularios | `brew install qpdf` | 20 MB |
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
@@ -352,6 +353,38 @@ texto sigue siendo texto y los enlaces funcionan. Las páginas giradas se
 recortan según se ven. La copia se guarda con `-recortado` junto al original
 y se comprueba al volver a abrirla.
 
+### Rellenar formularios
+
+![Rellenar formularios con la lista de campos y el siguiente vacío marcado](docs/capturas/rellenar.jpg)
+
+Se escribe directamente en los campos del PDF, como en Vista Previa. Al lado
+hay una lista con todos los campos y lo que tiene cada uno; al elegir uno, la
+vista salta a él y lo marca en naranja. «Siguiente vacío» lleva al próximo
+texto o lista sin rellenar, o al próximo grupo de opciones sin ninguna
+elegida. Una casilla sin marcar no cuenta como vacía, porque también es una
+respuesta.
+
+La copia se guarda con `-rellenado` junto al original, que no se toca. Lo que
+se ha escrito no se guarda tal cual sale de PDFKit:
+
+1. Se abre otra vez el original y se le ponen los textos y las listas. Esos
+   los dibuja bien PDFKit, con el borde, varias líneas y la fuente incrustada.
+2. Si han cambiado casillas u opciones, las arregla **qpdf**. PDFKit las guarda
+   de una forma que Chrome y otros visores enseñan sin marcar, así que qpdf
+   pone en cada una el estado con su nombre propio («Si», «tarde») y deja sus
+   dos dibujos, marcado y sin marcar.
+
+Con **«Que no se pueda cambiar»** el formulario se aplana: lo escrito pasa a
+formar parte de la página, desaparecen los campos y el texto se sigue
+pudiendo buscar y copiar. Así no hace falta qpdf. La copia se llama
+`-aplanado`.
+
+Los formularios XFA de Adobe (los de LiveCycle) no se pueden rellenar aquí:
+si el PDF solo trae XFA, se avisa. Si trae XFA y también campos normales, se
+rellenan los normales y al guardar se quita el XFA, para que ningún visor
+enseñe la versión antigua. Los campos de firma digital aparecen en la lista,
+pero no se rellenan: para una firma dibujada está «Firmar».
+
 ### Comparar PDF
 
 ![Comparar PDF con dos versiones de un contrato ficticio lado a lado](docs/capturas/comparar.jpg)
@@ -450,6 +483,7 @@ pdf-mac/
 │   ├── CapaPagina.swift        Capa que se dibuja encima de cada página
 │   ├── Sellos.swift            Marca de agua y numeración
 │   ├── Recorte.swift           Recortar con la caja de recorte
+│   ├── Formularios.swift       Leer y guardar formularios (PDFKit y qpdf)
 │   ├── Comparador.swift        Comparar el texto e informe de cambios
 │   ├── Conversiones.swift      PDF a imagen e imagen a PDF
 │   ├── ExtractorImagenes.swift Sacar las imágenes que lleva el PDF
@@ -484,7 +518,7 @@ pdf-mac/
 
 ## Pruebas
 
-176 pruebas en 25 grupos, con Swift Testing. Antes de la primera vez hay que
+185 pruebas en 26 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -541,6 +575,7 @@ derecha de la ventana principal.
 - **0.1.6** (13-dic-2026): Recortar PDF, en «Editar PDF».
 - **0.1.7** (13-dic-2026): categoría «Revisar PDF» con Comparar PDF.
 - **0.1.8** (13-dic-2026): Extraer imágenes, en «Convertir PDF».
+- **0.1.9** (20-dic-2026): Rellenar formularios, en «Editar PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -577,6 +612,15 @@ derecha de la ventana principal.
   Las imágenes muy pequeñas escritas dentro del contenido de la página («en
   línea») no se sacan. Las que están en un formato que Quartz no sabe leer se
   cuentan y se avisa.
+- **Rellenar formularios necesita qpdf para las casillas.** Sin qpdf se puede
+  guardar una copia con los textos y las listas, o aplanada, pero no una
+  editable con casillas u opciones cambiadas. No hace los cálculos ni las
+  validaciones que algunos formularios llevan en JavaScript, ni rellena XFA ni
+  firmas digitales. Solo se ha probado con formularios hechos a mano y con
+  LibreOffice, no con impresos reales de la Administración.
+  Al abrir y al guardar, PDFKit vuelve a dibujar todos los textos y listas
+  que tienen algo escrito, así que pueden cambiar un poco de aspecto (letra,
+  margen) respecto al original.
 - **Comparar PDF solo mira el texto**: no ve cambios de formato, colores ni
   imágenes. Un párrafo que cambia de sitio sale como quitado en un lado y
   añadido en otro. Con escaneos, un error de lectura de Vision sale como

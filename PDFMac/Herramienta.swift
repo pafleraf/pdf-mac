@@ -39,6 +39,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case marcaDeAgua
     case numerar
     case recortar
+    case rellenar
     case proteger
     case firmar
     case censurar
@@ -65,6 +66,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .marcaDeAgua: "Marca de agua"
         case .numerar: "Numerar páginas"
         case .recortar: "Recortar PDF"
+        case .rellenar: "Rellenar formularios"
         case .proteger: "Proteger con contraseña"
         case .firmar: "Firmar"
         case .censurar: "Censurar PDF"
@@ -91,6 +93,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .marcaDeAgua: "Pone un texto como «CONFIDENCIAL» en todas las páginas."
         case .numerar: "Añade el número de página donde elijas."
         case .recortar: "Quita márgenes o deja solo la zona que elijas."
+        case .rellenar: "Escribe en los campos de un impreso PDF y guarda una copia."
         case .proteger: "Pide contraseña para abrir el PDF, o se la quita."
         case .firmar: "Dibuja tu firma y colócala en una página."
         case .censurar: "Tapa nombres, DNI y otros datos sin que quede nada debajo."
@@ -118,6 +121,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .marcaDeAgua: "drop.halffull"
         case .numerar: "number"
         case .recortar: "crop"
+        case .rellenar: "pencil.and.list.clipboard"
         case .proteger: "lock"
         case .firmar: "signature"
         case .censurar: "text.redaction"
@@ -133,7 +137,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .comprimir, .reparar, .ocr: .optimizar
         case .pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .pdfA: .convertir
         case .proteger, .firmar, .censurar: .seguridad
-        case .marcaDeAgua, .numerar, .recortar: .editar
+        case .marcaDeAgua, .numerar, .recortar, .rellenar: .editar
         case .comparar: .revisar
         }
     }
@@ -149,7 +153,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr, .pdfAMarkdown: 3
-        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes: 4
+        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes, .rellenar: 4
         }
     }
 

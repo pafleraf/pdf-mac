@@ -33,6 +33,7 @@ struct VistaPrincipal: View {
                     case .marcaDeAgua: VistaMarcaDeAgua()
                     case .numerar: VistaNumerar()
                     case .recortar: VistaRecortar()
+                    case .rellenar: VistaRellenar()
                     case .proteger: VistaContrasena()
                     case .pdfA: VistaPDFA()
                     case .comparar: VistaComparar()

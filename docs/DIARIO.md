@@ -27,6 +27,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.6: Recortar PDF.
 - 0.1.7: categoría «Revisar PDF» con Comparar PDF.
 - 0.1.8: Extraer imágenes.
+- 0.1.9: Rellenar formularios.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1002,3 +1003,63 @@ ImageIO para escribir.
 - No probado: JBIG2 (lo usan algunas fotocopiadoras) y JPEG 2000, que se
   copia tal cual. Si Quartz no sabe leer una imagen, sale en el recuento de
   «no se puede leer».
+
+## Rellenar formularios (20-dic-2026, versión 0.1.9)
+
+En «Editar PDF». Antes de escribir la herramienta se probó qué hace PDFKit al
+guardar un formulario, con uno escrito a mano (texto, texto de varias líneas,
+casilla, grupo de opciones, lista desplegable, una casilla ya marcada y un
+campo de firma) y mirando el resultado con qpdf, Ghostscript y pdfium, el
+motor de Chrome.
+
+- **Textos y listas:** PDFKit los guarda bien. Dibuja el valor con el borde,
+  respeta las varias líneas y mete la fuente, la Ñ incluida.
+- **Casillas y opciones que cambian:** PDFKit las estropea. Deja un solo dibujo,
+  el estado en `/Off` y el valor como texto en vez de nombre. Ghostscript las
+  pinta bien, así que comprobar con él no basta; pdfium las enseña sin marcar
+  y el propio PDFKit, al volver a abrir, también. Las casillas que no se tocan
+  se quedan como estaban.
+- **qpdf `--generate-appearances`** solo actúa con `/NeedAppearances` y dibuja
+  peor que PDFKit (todo en una línea, sin borde). Descartado.
+
+Cómo se guarda al final:
+
+1. Copia editable: el original abierto de nuevo, con los textos y listas
+   puestos por PDFKit. Si cambia alguna casilla u opción, qpdf la arregla con
+   `--json-output` y `--update-from-json`: a cada widget, buscado por página y
+   rectángulo, se le pone `/AS` con su nombre de «marcado» (sacado de sus
+   dibujos) o `/Off`, y al campo su `/V`. Si el formulario es XFA híbrido, en
+   el mismo paso se quita `/XFA`.
+2. Copia aplanada: el original con todos los valores, casillas incluidas, y
+   `burnInAnnotationsOption` de PDFKit. Mantiene los bordes y el texto se
+   puede buscar. Aplanar el archivo que ya había pasado por qpdf perdía los
+   bordes; por eso se aplana desde el original.
+
+PDFKit no avisa cuando se escribe en un campo, así que la lista lateral se
+refresca cada 0,6 s. Lo que se escribe en un campo solo se guarda al salir de
+él: antes de guardar se termina la edición.
+
+Pruebas a mano con un impreso de cita ficticio hecho con LibreOffice a partir
+de un HTML (nueve campos):
+
+- Al rellenar, la lista se actualiza sola y «Siguiente vacío» salta al DNI y
+  lo marca en naranja.
+- La copia editable se ve bien en pdfium con formularios y en Ghostscript, con
+  la opción «tarde» y la casilla marcadas. Al volver a abrirla en la app
+  aparecen los valores.
+- La lista «Centro» de LibreOffice trae valor pero no dibujo: la vista de la app
+  y Ghostscript la enseñaban vacía. Ahora los textos y listas con valor se
+  vuelven a dibujar al abrir y al guardar (prueba
+  `unValorSinDibujoSeDibujaAlGuardar`).
+- El aviso contaba la opción «tarde» como vacía aunque el grupo ya tenía
+  «mañana». Ahora los grupos de opciones cuentan una vez, y las casillas sin
+  marcar no cuentan como vacías.
+- La copia aplanada no tiene campos, pdfplumber saca todo el texto escrito y
+  pdfium la dibuja igual que la editable.
+- Guardar con el cursor todavía dentro de «Motivo»: el texto llega a la copia.
+- Un híbrido XFA (el mismo impreso con `/XFA` añadido) enseña el aviso al
+  abrir; al guardar con una casilla cambiada, la copia ya no tiene `/XFA` y la
+  casilla queda marcada.
+- Un PDF sin campos da el error «Este PDF no tiene campos para rellenar».
+
+Nueve pruebas en «Rellenar formularios».
