@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veinticuatro herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veinticinco herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.11, en desarrollo. Es un proyecto personal; funciona y
-> tiene 201 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.12, en desarrollo. Es un proyecto personal; funciona y
+> tiene 211 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -40,6 +40,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | | Dividir PDF | Separa páginas o rangos («1-3, 5, 8-») en archivos distintos | PDFKit |
 | | Rotar páginas | Gira una página o el documento entero | PDFKit |
 | | Organizar páginas | Reordena, gira y borra páginas con miniaturas | PDFKit |
+| | Varias páginas por hoja | Junta 2, 4, 6, 9 o 16 páginas en cada hoja, o monta un folleto para doblar | PDFKit |
 | Optimizar PDF | Comprimir PDF | Reduce el tamaño con tres perfiles fijos o uno a medida | Ghostscript |
 | | Reparar PDF | Recupera lo que se pueda de un PDF dañado o que no se abre | qpdf, Ghostscript |
 | | Reconocer texto (OCR) | Hace buscable y copiable el texto de un escaneo | Vision |
@@ -166,6 +167,34 @@ Con PDFKit. Rotar y Organizar trabajan sobre el documento abierto, así que
 conservan título y marcadores. Dividir acepta rangos como `1-3, 5, 8-` y avisa
 de los que no tienen sentido (`0`, `4-2`, páginas que no existen). Los PDF
 dañados o con contraseña se rechazan con un aviso claro.
+
+### Varias páginas por hoja
+
+![Cuatro páginas de una guía ficticia en una hoja](docs/capturas/hojas.jpg)
+
+Hay dos formas de juntar páginas, con vista previa de cada hoja:
+
+- **2, 4, 6, 9 o 16 por hoja.** En A4, Carta o el tamaño del original. La
+  orientación automática elige la que deja las páginas más grandes, y se
+  pueden leer por filas o por columnas.
+- **Folleto para doblar.** Dos páginas por cara, en el orden que queda bien al
+  doblar (con ocho páginas: 8-1, 2-7, 6-3 y 4-5). Si no son múltiplo de cuatro,
+  las últimas quedan en blanco. Se imprime por las dos caras, girando por el
+  borde corto. Con «Como el original», el papel mide el doble de ancho que
+  una página.
+
+El margen y un borde fino alrededor de cada página son opcionales. Las páginas
+de otro tamaño se centran sin deformarse, y las giradas salen giradas, como se
+ven en Vista Previa.
+
+El texto sigue siendo texto y las imágenes no pierden calidad. Las notas y los
+campos rellenos se dibujan como se ven, pero en la copia ya no se pueden
+editar, y los enlaces y los marcadores no funcionan. Antes de dar la copia por
+buena se comprueba el número de hojas y que una palabra de cada página esté en
+su sitio (en las páginas sin texto no se puede mirar).
+
+Se guarda junto al original como `informe-por-hoja.pdf` o
+`informe-folleto.pdf`.
 
 ### Comprimir
 
@@ -547,6 +576,7 @@ pdf-mac/
 │   ├── Herramienta.swift       Lista de herramientas y sus categorías
 │   ├── Comun.swift             Diálogos de abrir/guardar, zona para soltar archivos, avisos
 │   ├── OperacionesPDF.swift    Unir, dividir y aplicar un plan de páginas
+│   ├── Hojas.swift             Varias páginas por hoja y folleto
 │   ├── Rangos.swift            Interpreta rangos como «1-3, 5, 8-»
 │   ├── ProgramaExterno.swift   Lanza procesos externos con cancelación
 │   ├── MotorGhostscript.swift  Localiza y ejecuta Ghostscript
@@ -594,7 +624,7 @@ pdf-mac/
 
 ## Pruebas
 
-201 pruebas en 28 grupos, con Swift Testing. Antes de la primera vez hay que
+211 pruebas en 29 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -654,6 +684,8 @@ derecha de la ventana principal.
 - **0.1.9** (20-dic-2026): Rellenar formularios, en «Editar PDF».
 - **0.1.10** (20-dic-2026): Añadir texto, en «Editar PDF».
 - **0.1.11** (20-dic-2026): Limpiar datos ocultos, en «Seguridad PDF».
+- **0.1.12** (23-dic-2026): Varias páginas por hoja, en «Ordenar PDF». Al
+  cancelar, un programa externo que no responde se corta a la fuerza.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -686,6 +718,8 @@ derecha de la ventana principal.
 - **PDF a Word** no existe: el resultado nunca queda exacto y se ha dejado
   fuera por ahora.
 - **La firma no es una firma digital** con certificado.
+- **El folleto** no se ha probado en papel: el orden está comprobado en el
+  archivo, sin imprimirlo ni doblarlo.
 - **Recortar oculta, no borra.** Lo que queda fuera del recorte sigue en el
   archivo y se puede recuperar; para quitar datos de verdad está Censurar. La
   herramienta `sips` de macOS dibuja mal los PDF recortados (ignora el

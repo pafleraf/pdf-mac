@@ -66,7 +66,14 @@ enum ProgramaExterno {
 private final class ProcesoCompartido: @unchecked Sendable {
     let valor = Process()
 
+    /// Pide al programa que termine y, si a los dos segundos sigue, lo corta.
+    /// LibreOffice se queda bloqueado para siempre si la petición le llega
+    /// mientras arranca, y sin esto la app esperaría con él.
     func terminar() {
-        if valor.isRunning { valor.terminate() }
+        guard valor.isRunning else { return }
+        valor.terminate()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [self] in
+            if valor.isRunning { kill(valor.processIdentifier, SIGKILL) }
+        }
     }
 }

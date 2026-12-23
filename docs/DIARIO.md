@@ -30,6 +30,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.9: Rellenar formularios.
 - 0.1.10: Añadir texto.
 - 0.1.11: Limpiar datos ocultos.
+- 0.1.12: Varias páginas por hoja.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1205,3 +1206,55 @@ pasaría sin mirar nada.
   comentarios».
 
 Nueve pruebas en «Limpiar datos ocultos».
+
+## Varias páginas por hoja (23-dic-2026, versión 0.1.12)
+
+En «Ordenar PDF». Primero se calcula un plan (tamaño de la hoja, casillas y
+qué página va en cada una) sin tocar ningún PDF, y luego se dibuja con
+`PDFPage.draw` en un contexto PDF de Quartz. La vista previa dibuja el mismo
+plan en una imagen, así que lo que se ve es lo que se guarda. La pantalla es
+la misma de Marca de agua y Numerar (`VistaSello`).
+
+La orientación automática prueba las dos hojas y las rejillas posibles (2×3 y
+3×2 para seis) y se queda con la que deja más grande la primera página.
+
+Para el folleto se completa hasta un múltiplo de cuatro. Las caras pares
+llevan (última, primera) y las impares (primera, última), avanzando hacia el
+centro.
+
+La comprobación final busca una palabra de cada página dentro de su casilla.
+La primera versión tenía dos fallos, vistos antes de probarla a mano:
+
+- Tomaba la primera palabra de la página aunque quedara fuera del recorte. En
+  un PDF pasado por «Recortar PDF» habría rechazado copias buenas. Ahora usa
+  la primera palabra que se ve.
+- Buscaba en el documento entero por cada página, cada vez más lento en
+  documentos largos. Ahora busca solo en la hoja.
+
+Con el corpus, a 4 por hoja y en folleto: las copias pesan lo mismo que los
+originales (las fotos de 34 MB siguen en 34 MB) y tardan menos de 1,5 s. El
+PDF dañado se rechaza. El texto invisible del OCR también pasa a la copia.
+
+### Verificado en la app
+
+- Una guía ficticia de seis páginas, con la 3 apaisada, la 5 girada 90° y un
+  resaltado en la 2. La vista previa cambia con las opciones y se pueden
+  recorrer las hojas; el resaltado se ve.
+- Folleto: «6 páginas en 4 caras (2 hojas de papel)», en el orden blanco-1,
+  2-blanco, 6-3 y 4-5. Con 4 por hoja: «6 páginas en 2 hojas».
+- Las dos copias se ven bien en Ghostscript, pdfplumber saca cada título en su
+  sitio y `qpdf --check` no da avisos.
+- Queda sin probar imprimir y doblar un folleto de verdad.
+
+Nueve pruebas en «Varias páginas por hoja».
+
+### Un programa externo que no terminaba
+
+Al pasar todas las pruebas, la de cancelar Office a PDF se quedó parada más
+de nueve minutos. Al cancelar se le pide a LibreOffice que termine (SIGTERM);
+si le llega mientras arranca, se bloquea en su propio manejador de la señal y
+no termina nunca. La app se habría quedado esperando con él, y el límite de
+tiempo por archivo tampoco servía porque corta de la misma forma. El fallo
+venía de antes. Ahora, si el programa sigue vivo a los dos segundos, se corta
+a la fuerza (SIGKILL). Vale para todos los programas externos, y hay una
+prueba con uno que no hace caso a la petición.

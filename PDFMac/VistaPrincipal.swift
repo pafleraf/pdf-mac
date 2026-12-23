@@ -22,6 +22,7 @@ struct VistaPrincipal: View {
                     case .dividir: VistaDividir()
                     case .rotar: VistaPaginas(modo: .rotar)
                     case .organizar: VistaPaginas(modo: .organizar)
+                    case .hojas: VistaHojas()
                     case .pdfAImagen: VistaPDFAImagen()
                     case .extraerImagenes: VistaExtraerImagenes()
                     case .imagenAPDF: VistaImagenAPDF()

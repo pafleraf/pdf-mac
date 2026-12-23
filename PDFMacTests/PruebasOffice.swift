@@ -165,6 +165,20 @@ private func texto(_ url: URL) throws -> (paginas: Int, texto: String) {
         #expect(try await procesosDeConversion() == 0)
     }
 
+    /// Un programa que no hace caso cuando se le pide terminar (a LibreOffice
+    /// le pasa si se cancela mientras arranca) se corta a la fuerza.
+    @Test(.timeLimit(.minutes(1))) func cortaAlQueNoQuiereTerminar() async throws {
+        let tarea = Task {
+            try await ProgramaExterno.ejecutar(URL(fileURLWithPath: "/bin/sh"),
+                                               argumentos: ["-c", "trap '' TERM; i=0; while [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done"])
+        }
+        try await Task.sleep(for: .milliseconds(500))
+        let inicio = ContinuousClock.now
+        tarea.cancel()
+        await #expect(throws: CancellationError.self) { try await tarea.value }
+        #expect(ContinuousClock.now - inicio < .seconds(10))
+    }
+
     @Test func cancelarNoDejaNada() async throws {
         let m = try motor()
         let carpeta = try carpetaTemporal()
