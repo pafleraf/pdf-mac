@@ -199,6 +199,6 @@ private final class Contador: @unchecked Sendable {
 
 /// Procesos de LibreOffice lanzados por el conversor (su perfil temporal lleva «pdfmac-office»).
 private func procesosDeConversion() async throws -> Int {
-    let (codigo, salida) = try await ProgramaExterno.ejecutar(URL(fileURLWithPath: "/usr/bin/pgrep"), argumentos: ["-f", "pdfmac-office-"])
+    let (codigo, salida) = try await ProgramaExterno.ejecutar(URL(fileURLWithPath: "/usr/bin/pgrep"), argumentos: ["-f", "soffice .*pdfmac-office-"])
     return codigo == 0 ? salida.split(separator: "\n").count : 0
 }

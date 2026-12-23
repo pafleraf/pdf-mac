@@ -31,6 +31,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.10: Añadir texto.
 - 0.1.11: Limpiar datos ocultos.
 - 0.1.12: Varias páginas por hoja.
+- 0.1.13: Cambiar tamaño de página.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1258,3 +1259,48 @@ tiempo por archivo tampoco servía porque corta de la misma forma. El fallo
 venía de antes. Ahora, si el programa sigue vivo a los dos segundos, se corta
 a la fuerza (SIGKILL). Vale para todos los programas externos, y hay una
 prueba con uno que no hace caso a la petición.
+
+## Cambiar tamaño de página (23-dic-2026, versión 0.1.13)
+
+En «Editar PDF». Se cambia el PDF por dentro con el JSON de qpdf, como en
+«Limpiar datos ocultos»: al contenido de cada página se le pone delante un
+trozo que lo escala y lo coloca, y detrás otro que lo cierra. El contenido
+original queda igual.
+
+Con eso no basta, porque hay cosas que el PDF mide desde la esquina de la
+página y no siguen a esa escala. Se mueven aparte:
+
+- Notas, enlaces y campos: su caja, sus puntos, el grosor del borde y el tamaño
+  de letra.
+- Destinos de enlaces, marcadores y nombres («página 3, a esta altura»).
+- Degradados y tramas de la página. En un experimento previo, sin este paso
+  salían con otro color y otro tamaño. Se copian, porque otra página puede
+  usar los mismos.
+
+También cuentan el giro, la caja de recorte, un origen distinto de cero, la
+unidad propia de la página (`/UserUnit`) y lo que hereda de su carpeta.
+
+### Cómo se ha comprobado
+
+- La prueba principal usa un PDF de seis páginas escrito a mano, cada una con
+  un caso raro. Compara por píxeles la copia con el original colocado en su
+  sitio, sin usar la comprobación de la app, que solo mira texto y notas. Si se
+  quita el arreglo de los degradados, da 11 fallos.
+- Con el corpus, a A5 y a Carta con margen: las copias pesan lo mismo, tardan
+  menos de 0,2 s y `qpdf --check` no da avisos. Las de A5 se ven igual en
+  Ghostscript. El PDF dañado se rechaza.
+- En la app, con un PDF ficticio de tamaños mezclados: guardado en A4, las seis
+  páginas tienen todo su texto y el enlace, el campo y el resaltado están en su
+  sitio. «Dejarlo a su tamaño» avisa de las tres páginas que se cortan.
+- La firma digital se ha probado con un PDF de prueba que tiene el campo
+  firmado, sin una firma auténtica.
+
+### Una prueba que fallaba a veces
+
+Dos pruebas de «Office a PDF» comprueban que no quede ningún LibreOffice en
+marcha, y contaban cualquier proceso con «pdfmac-office-» en su línea de
+órdenes. Fallaron dos veces (una al cerrar la 0.1.12) porque la orden que
+lanzaba las pruebas llevaba ese texto. La app estaba bien. Ahora cuentan solo
+los procesos de `soffice`.
+
+Siete pruebas en «Cambiar tamaño de página».

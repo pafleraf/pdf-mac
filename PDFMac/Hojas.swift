@@ -308,7 +308,7 @@ enum Hojas {
     }
 
     /// Si `palabra` aparece en `pagina` con el centro dentro de `zona`.
-    private static func esta(_ palabra: String, en zona: CGRect, de pagina: PDFPage) -> Bool {
+    static func esta(_ palabra: String, en zona: CGRect, de pagina: PDFPage) -> Bool {
         guard let texto = pagina.string else { return false }
         var resto = texto.startIndex..<texto.endIndex
         while let hallada = texto.range(of: palabra, options: [], range: resto) {

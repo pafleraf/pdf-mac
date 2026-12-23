@@ -144,7 +144,7 @@ enum Limpieza {
         return datos
     }
 
-    private static func objetos(de url: URL, motor: MotorQpdf) async throws -> Objetos {
+    static func objetos(de url: URL, motor: MotorQpdf) async throws -> Objetos {
         let json = FileManager.default.temporaryDirectory.appendingPathComponent("limpiar-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: json) }
         let (codigo, salida) = try await motor.ejecutar(argumentos: ["--json-output", "--json-stream-data=none", url.path, json.path])
@@ -565,7 +565,7 @@ enum Limpieza {
         return resultado
     }
 
-    private static func ultimaLinea(_ texto: String) -> String {
+    static func ultimaLinea(_ texto: String) -> String {
         texto.split(separator: "\n").last.map(String.init) ?? "error desconocido"
     }
 }

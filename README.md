@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veinticinco herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veintiséis herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.12, en desarrollo. Es un proyecto personal; funciona y
-> tiene 211 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.13, en desarrollo. Es un proyecto personal; funciona y
+> tiene 218 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -58,6 +58,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | Editar PDF | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
 | | Recortar PDF | Quita márgenes o deja solo la zona que elijas | PDFKit |
+| | Cambiar tamaño de página | Lleva todas las páginas a A4, Carta u otro papel sin deformarlas | qpdf |
 | | Rellenar formularios | Escribe en los campos de un impreso PDF y guarda una copia | PDFKit, qpdf |
 | | Añadir texto | Escribe, marca casillas o pon imágenes y flechas en cualquier sitio de la página | PDFKit, Core Text |
 | Revisar PDF | Comparar PDF | Marca las diferencias de texto entre dos versiones | PDFKit, Vision |
@@ -384,6 +385,31 @@ texto sigue siendo texto y los enlaces funcionan. Las páginas giradas se
 recortan según se ven. La copia se guarda con `-recortado` junto al original
 y se comprueba al volver a abrirla.
 
+### Cambiar tamaño de página
+
+![Un PDF con seis tamaños de página mezclados, pasado a A4](docs/capturas/tamano.jpg)
+
+Para documentos con tamaños mezclados o que hay que imprimir en otro papel. Al
+abrir el PDF se ven los tamaños que tiene, y antes de guardar, cuántas páginas
+cambian y cómo queda cada una.
+
+- **Papel:** A4, A5, A3, Carta, Legal, el de la primera página o uno a medida.
+- **Orientación:** la de cada página, o todas en vertical o en horizontal.
+- **Contenido:** ajustado al papel, reducido solo si no cabe, o a su tamaño. En
+  este último caso se avisa de las páginas que se cortarían.
+- **Margen** de 0 a 30 mm.
+
+El contenido se centra y nunca se deforma: si la proporción es distinta, queda
+blanco a los lados. No se vuelve a dibujar nada, así que el archivo pesa casi
+lo mismo y se conservan el texto (también el del OCR), los enlaces, los
+marcadores, las notas y los formularios. Las páginas que ya tienen ese tamaño
+no se tocan. Si el PDF lleva una firma digital, se avisa de que en la copia
+dejará de ser válida.
+
+Se guarda junto al original como `informe-a4.pdf` (o `-tamano` con los papeles
+a medida). Antes se comprueba el tamaño de cada página, su texto y el sitio de
+las notas, los enlaces y los campos.
+
 ### Rellenar formularios
 
 ![Rellenar formularios con la lista de campos y el siguiente vacío marcado](docs/capturas/rellenar.jpg)
@@ -587,6 +613,7 @@ pdf-mac/
 │   ├── CapaPagina.swift        Capa que se dibuja encima de cada página
 │   ├── Sellos.swift            Marca de agua y numeración
 │   ├── Recorte.swift           Recortar con la caja de recorte
+│   ├── TamanoPagina.swift      Cambiar el papel y la escala de cada página
 │   ├── Formularios.swift       Leer y guardar formularios (PDFKit y qpdf)
 │   ├── Anadidos.swift          Textos, marcas, imágenes y flechas sobre la página
 │   ├── Comparador.swift        Comparar el texto e informe de cambios
@@ -624,7 +651,7 @@ pdf-mac/
 
 ## Pruebas
 
-211 pruebas en 29 grupos, con Swift Testing. Antes de la primera vez hay que
+218 pruebas en 30 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -686,6 +713,7 @@ derecha de la ventana principal.
 - **0.1.11** (20-dic-2026): Limpiar datos ocultos, en «Seguridad PDF».
 - **0.1.12** (23-dic-2026): Varias páginas por hoja, en «Ordenar PDF». Al
   cancelar, un programa externo que no responde se corta a la fuerza.
+- **0.1.13** (23-dic-2026): Cambiar tamaño de página, en «Editar PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -720,6 +748,8 @@ derecha de la ventana principal.
 - **La firma no es una firma digital** con certificado.
 - **El folleto** no se ha probado en papel: el orden está comprobado en el
   archivo, sin imprimirlo ni doblarlo.
+- **Cambiar tamaño tampoco borra** lo que ya estaba recortado ni lo que se
+  corta al dejar el contenido a su tamaño: no se ve, pero sigue en el archivo.
 - **Recortar oculta, no borra.** Lo que queda fuera del recorte sigue en el
   archivo y se puede recuperar; para quitar datos de verdad está Censurar. La
   herramienta `sips` de macOS dibuja mal los PDF recortados (ignora el

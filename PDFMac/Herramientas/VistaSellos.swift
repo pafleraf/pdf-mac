@@ -51,7 +51,7 @@ struct VistaSello<Ajustes: View, Clave: Equatable & Sendable>: View {
     @Binding var total: Int
     let clave: Clave
     let previa: @Sendable (URL) throws -> CGImage
-    let aplicar: @Sendable (URL, URL) throws -> String
+    let aplicar: @Sendable (URL, URL) async throws -> String
     @ViewBuilder let ajustes: () -> Ajustes
     @State private var estado = EstadoTarea.listo
 
@@ -117,7 +117,7 @@ struct VistaSello<Ajustes: View, Clave: Equatable & Sendable>: View {
         estado = .trabajando
         Task {
             do {
-                let mensaje = try await enSegundoPlano { try aplicar(origen, destino) }
+                let mensaje = try await Task.detached(priority: .userInitiated) { try await aplicar(origen, destino) }.value
                 estado = .hecho(mensaje: mensaje, archivos: [destino])
             } catch {
                 estado = .fallo(error.localizedDescription)
