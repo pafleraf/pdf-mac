@@ -185,6 +185,32 @@ private func contenido(_ carpeta: URL) throws -> [String] {
         }
     }
 
+    /// Lo mismo que muestran «Comprimir» y «Convertir a PDF/A» usadas sueltas.
+    @Test func lasHerramientasSueltasTambienAvisan() async throws {
+        try await conCarpeta { base in
+            let limpio = try crear("a.pdf", en: base, escaneado: true)
+            let documento = try #require(PDFDocument(url: limpio))
+            let campo = PDFAnnotation(bounds: CGRect(x: 60, y: 300, width: 200, height: 24), forType: .widget, withProperties: nil)
+            campo.widgetFieldType = .text
+            campo.fieldName = "nombre"
+            documento.page(at: 0)?.addAnnotation(campo)
+            let impreso = base.appendingPathComponent("impreso.pdf")
+            #expect(documento.write(to: impreso))
+
+            for (origen, esperado) in [(impreso, ["el formulario ya no se puede rellenar en la copia"]), (limpio, [])] {
+                let nombre = origen.nombreSinExtension
+                let comprimido = base.appendingPathComponent("\(nombre)-comprimido.pdf")
+                try #require(try await Compresor.comprimir(origen, perfil: .pantalla, en: comprimido).guardado)
+                #expect(await Perdidas.avisos(original: origen, copia: comprimido) == esperado)
+                let pdfa = base.appendingPathComponent("\(nombre)-pdfa.pdf")
+                _ = try await ConversorPDFA.convertir(origen, en: pdfa)
+                #expect(await Perdidas.avisos(original: origen, copia: pdfa, texto: false) == esperado)
+            }
+            let falta = base.appendingPathComponent("no-existe.pdf")
+            #expect(await Perdidas.avisos(original: limpio, copia: falta) == ["no se ha podido comparar la copia con el original"])
+        }
+    }
+
     // MARK: Errores
 
     @Test func unoMaloNoDejaRestos() async throws {

@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.18 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.19 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -37,6 +37,7 @@ al pie de la barra lateral («Versión 0.1.18 · en desarrollo»).
 - 0.1.16: PDF a Word.
 - 0.1.17: diseño nuevo, con barra lateral e icono por capas.
 - 0.1.18: Procesar varios PDF.
+- 0.1.19: avisos de lo que se pierde en Comprimir y en PDF/A, e icono nuevo.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -54,8 +55,8 @@ xcodebuild test -project PDFMac.xcodeproj -scheme PDFMac -destination 'platform=
 El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a generar.
 
 Icono: la imagen original está en `diseno/icono-original.jpg`. La
-app usa `PDFMac/IconoApp.icon`, el mismo dibujo rehecho por capas (ver
-[Diseño nuevo](#diseño-nuevo-24-dic-2026-versión-0117)). Se edita con Icon
+app usa `PDFMac/IconoApp.icon`, un dibujo nuevo por capas (ver
+[Icono nuevo](#icono-nuevo-24-dic-2026-versión-0119)). Se edita con Icon
 Composer, que viene con Xcode.
 
 ## Estructura
@@ -1589,3 +1590,43 @@ nada por su cuenta: llama a los motores de OCR, Comprimir, Limpiar y PDF/A.
 - La acción de accesibilidad «cancelar» sobre el botón Cancelar cancela y además sale
   de la herramienta, como «Atrás». Con la tecla Escape no pasa. No se ha probado con
   VoiceOver.
+
+## Avisos en Comprimir y en PDF/A (24-dic-2026, versión 0.1.19)
+
+Cierra lo que quedó pendiente en la 0.1.18: las dos herramientas sueltas dejaban los
+formularios sin poder rellenarse y no lo decían.
+
+- La comparación de los lotes pasa a `Perdidas.swift` y la usan las tres. Por eso, además
+  de los formularios, ahora avisan de enlaces, notas, marcadores, firma digital y
+  contraseña de permisos.
+- Se compara después de guardar y fuera del hilo principal. La copia se guarda igual:
+  lo escrito en el formulario se ve, y puede ser justo lo que se quiere.
+- PDF/A ya avisaba del texto perdido, con su porcentaje; ese aviso no se repite.
+- Ghostscript sigue aplanando los formularios. No se ha buscado otra forma de comprimir
+  sin perder los campos.
+- Dos pruebas nuevas y otra ampliada. Una comprime un PDF de macOS, con texto y una foto,
+  y comprueba que no salen avisos falsos (Pantalla, Impresión y Personalizado en gris).
+- A mano, con un formulario y dos PDF normales
+  ficticios, en claro y con la ventana al mínimo: solo se marca el formulario.
+
+## Icono nuevo (24-dic-2026, versión 0.1.19)
+
+Sustituye al de la 0.1.17, que era rojo sobre rojo, casi no tenía profundidad y llevaba
+un «PDF» que no se leía en pequeño ni en el modo teñido oscuro.
+
+Ahora son una hoja blanca y otra de cristal delante, con la esquina doblada, sobre rojo.
+Sigue la guía de iconos de Apple: pocas formas, grandes y superpuestas, sin texto que no
+haga falta y con los brillos, las sombras y el desenfoque puestos por el sistema.
+
+- **Capas:** `1-hoja`, `2-cristal` y `3-doblez`, numeradas de atrás adelante, en dos
+  grupos. El fondo es un degradado de Icon Composer.
+- **Oscuro:** fondo gris casi negro y hojas rojas. En transparente y teñido, hojas
+  blancas para que el sistema les dé el color.
+- **Refracción:** probada y descartada. Con fuerza media o alta deja manchas en la hoja, y
+  suave no se nota. En `icon.json` se escribe
+  `"refractivity": {"enabled": true, "strength": 0.5, "depth": 0.5}`; si se ponen las
+  claves sueltas, no da error, pero tampoco hace nada.
+- Se compararon tres finalistas con el anterior, dos de ellos con «PDF». Se eligió el que
+  no lleva letras.
+- Comprobado con `ictool` en los seis modos y a 128, 64, 32 y 16 puntos, y en la app
+  compilada, en claro. No se ha cambiado el estilo de iconos del Mac para verlo en el Dock.

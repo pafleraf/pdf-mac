@@ -155,7 +155,7 @@ enum Lotes {
     ) async throws -> ResultadoLote {
         guard !opciones.tareas.isEmpty else { throw ErrorLote.sinTareas }
         let origen = archivo.url
-        let antes = try Ficha(origen)
+        let antes = try Perdidas.Ficha(origen)
         let temporal = try Compresor.carpetaTemporal(junto: raiz)
         defer { try? FileManager.default.removeItem(at: temporal) }
 
@@ -211,11 +211,13 @@ enum Lotes {
 
         let cambiado = actual != origen
         if cambiado {
-            let despues = try Ficha(actual)
+            let despues = try Perdidas.Ficha(actual)
             guard despues.paginas == antes.paginas else {
                 throw ErrorPDF.verificacionFallida(esperadas: antes.paginas, obtenidas: despues.paginas)
             }
-            avisos += perdidas(antes, despues, texto: texto, opciones: opciones)
+            let limpia = opciones.tareas.contains(.limpiar)
+            avisos += Perdidas.avisos(antes, despues, texto: texto, notas: !limpia,
+                                      marcadores: !(limpia && opciones.quitarMarcadores))
         }
 
         try Task.checkCancellation()
@@ -234,54 +236,6 @@ enum Lotes {
         }
         return ResultadoLote(destino: destino, paginas: antes.paginas, original: try Compresor.tamano(origen),
                              final: try Compresor.tamano(destino), notas: notas, avisos: avisos, cambiado: cambiado)
-    }
-
-    /// Lo que se compara del original y de la copia.
-    struct Ficha: Equatable {
-        var paginas: Int
-        var texto: String
-        var campos = 0
-        var enlaces = 0
-        /// Notas, resaltados y demás. Sin contar las ventanitas de las notas.
-        var notas = 0
-        var marcadores: Bool
-        var limitado: Bool
-        var firmado: Bool
-
-        init(_ url: URL) throws {
-            let documento = try OperacionesPDF.abrir(url)
-            paginas = documento.pageCount
-            texto = documento.string ?? ""
-            for i in 0..<documento.pageCount {
-                for anotacion in documento.page(at: i)?.annotations ?? [] {
-                    switch anotacion.type {
-                    case "Widget": campos += 1
-                    case "Link": enlaces += 1
-                    case "Popup": break
-                    default: notas += 1
-                    }
-                }
-            }
-            marcadores = (documento.outlineRoot?.numberOfChildren ?? 0) > 0
-            limitado = documento.isEncrypted
-            // El hueco firmado va siempre a la vista en el archivo, sin comprimir.
-            firmado = (try? Data(contentsOf: url, options: .mappedIfSafe))?.range(of: Data("/ByteRange".utf8)) != nil
-        }
-    }
-
-    private static func perdidas(_ antes: Ficha, _ despues: Ficha, texto: String, opciones: OpcionesLote) -> [String] {
-        var avisos: [String] = []
-        let faltan = TextoPDF.perdidos(original: texto, resultado: despues.texto)
-        if faltan > 0 { avisos.append((faltan == 1 ? "falta 1" : "faltan \(faltan)") + " de \(TextoPDF.normalizado(texto).count) caracteres de texto") }
-        if despues.campos < antes.campos { avisos.append("el formulario ya no se puede rellenar en la copia") }
-        if despues.enlaces < antes.enlaces { avisos.append("se han perdido enlaces (\(despues.enlaces) de \(antes.enlaces))") }
-        if despues.notas < antes.notas, !opciones.tareas.contains(.limpiar) { avisos.append("se han perdido notas o resaltados") }
-        if antes.marcadores, !despues.marcadores, !(opciones.tareas.contains(.limpiar) && opciones.quitarMarcadores) {
-            avisos.append("se han perdido los marcadores")
-        }
-        if antes.firmado { avisos.append("la firma digital deja de valer en la copia") }
-        if antes.limitado, !despues.limitado { avisos.append("la copia ya no lleva la contraseña de permisos") }
-        return avisos
     }
 
     // MARK: Informe

@@ -167,7 +167,7 @@ struct VistaLotes: View {
                     Text(detalle).font(.callout).foregroundStyle(.secondary)
                 }
                 if case let .terminado(.hecho(r)) = entrada.estado, !r.avisos.isEmpty {
-                    Text(frase(r.avisos)).font(.callout).foregroundStyle(.orange)
+                    Text(r.avisos.comoFrase).font(.callout).foregroundStyle(.orange)
                 }
             }
         }
@@ -196,13 +196,8 @@ struct VistaLotes: View {
         case let .trabajando(tarea): tarea?.enCurso ?? "Abriendo…"
         case let .terminado(.fallo(motivo)): motivo
         case let .terminado(.hecho(r)):
-            frase((r.cambiado ? [] : ["copiado sin cambios"]) + r.notas)
+            ((r.cambiado ? [] : ["copiado sin cambios"]) + r.notas).comoFrase
         }
-    }
-
-    private func frase(_ partes: [String]) -> String {
-        let texto = partes.joined(separator: ", ")
-        return texto.prefix(1).uppercased() + texto.dropFirst()
     }
 
     // MARK: Barra inferior

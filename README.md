@@ -1,5 +1,7 @@
 # PDF Mac
 
+<img src="docs/capturas/icono.png" alt="Icono de PDF Mac: una hoja blanca y otra de cristal delante, sobre fondo rojo" width="128">
+
 App nativa para macOS, hecha en SwiftUI, con treinta herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
@@ -9,8 +11,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.18, en desarrollo. Es un proyecto personal; funciona y
-> tiene 281 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.19, en desarrollo. Es un proyecto personal; funciona y
+> tiene 283 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -228,6 +230,10 @@ Antes de comprimir, un analizador propio recorre el PDF y explica qué ocupa
 espacio (imágenes, su resolución, su color, las fuentes) y qué hará cada
 perfil. «Probar perfiles» comprime con los cuatro sin guardar y muestra el
 tamaño real. Si un perfil no reduce al menos un 1 %, no se guarda nada.
+
+Cada copia se compara con el original. Si se ha perdido algo (texto, enlaces, notas,
+marcadores, campos de formulario, la firma digital o la contraseña de permisos),
+sale un aviso en naranja debajo del nombre.
 
 ### Reparar PDF
 
@@ -452,7 +458,8 @@ PDF/A-2b en cuatro pasos:
 2. Ghostscript convierte sin tocar los colores ni recomprimir las fotos.
 3. veraPDF valida el resultado. Si no cumple, se repite pasando los colores a
    RGB; si sigue sin cumplir, no se guarda nada.
-4. Se comparan páginas y texto con el original y se avisa si se ha perdido algo.
+4. Se comparan las páginas y el texto con el original, y también los enlaces, las notas,
+   los marcadores, los formularios y la firma digital. Se avisa si se ha perdido algo.
 
 ### Marca de agua y numeración
 
@@ -738,6 +745,7 @@ pdf-mac/
 │   ├── Analizador.swift        Recorre el PDF y describe imágenes y fuentes
 │   ├── Reconocedor.swift       OCR con Vision
 │   ├── Lotes.swift             Varias tareas seguidas a muchos PDF
+│   ├── Perdidas.swift          Compara una copia con su original y avisa
 │   ├── CapaPagina.swift        Capa que se dibuja encima de cada página
 │   ├── Sellos.swift            Marca de agua y numeración
 │   ├── Recorte.swift           Recortar con la caja de recorte
@@ -789,7 +797,7 @@ pdf-mac/
 
 ## Pruebas
 
-281 pruebas en 38 grupos, con Swift Testing. Antes de la primera vez hay que
+283 pruebas en 38 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -863,6 +871,8 @@ de la barra lateral.
   barra lateral, buscador, botón principal arriba e icono por capas.
 - **0.1.18** (24-dic-2026): Procesar varios PDF, en «Optimizar PDF». «Convertir a
   PDF/A» conserva los enlaces, que antes se perdían en muchos documentos.
+- **0.1.19** (24-dic-2026): «Comprimir» y «Convertir a PDF/A» avisan si la copia pierde
+  algo, por ejemplo los campos de un formulario. Icono nuevo.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -909,8 +919,8 @@ de la barra lateral.
   Un PDF con firma digital pierde la validez de la firma al limpiarlo, y los
   datos de quien firmó siguen dentro.
 - **Comprimir y PDF/A aplanan los formularios.** Ghostscript deja a la vista lo que
-  hay escrito, pero en la copia ya no se puede rellenar. Solo avisa «Procesar varios
-  PDF»; las dos herramientas sueltas todavía no.
+  hay escrito, pero en la copia ya no se puede rellenar. La app avisa después
+  de guardar; para seguir rellenándolo hay que usar el original.
 - **Procesar varios PDF** va de uno en uno y no recuerda la lista: al volver a la
   pantalla principal se cancela lo que quede. No admite contraseñas ni el perfil
   Personalizado. La tanda más larga probada es de 50 PDF pequeños.

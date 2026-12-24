@@ -28,7 +28,7 @@ private let frases = [
 
 /// PDF hecho con Quartz, como los de «Guardar como PDF» de macOS: fuentes
 /// TrueType sin ToUnicode.
-private func crearPDFQuartz(_ nombre: String, en carpeta: URL, jpeg: Data? = nil) throws -> URL {
+private func crearPDFQuartz(_ nombre: String, en carpeta: URL, jpeg: Data? = nil, anchoFoto: CGFloat = 300) throws -> URL {
     let base = carpeta.appendingPathComponent("base-\(UUID().uuidString).pdf")
     var caja = CGRect(x: 0, y: 0, width: 595, height: 842)
     let ctx = try #require(CGContext(base as CFURL, mediaBox: &caja, nil))
@@ -43,7 +43,7 @@ private func crearPDFQuartz(_ nombre: String, en carpeta: URL, jpeg: Data? = nil
         if n == 0, let jpeg {
             let fuenteImagen = try #require(CGImageSourceCreateWithData(jpeg as CFData, nil))
             let imagen = try #require(CGImageSourceCreateImageAtIndex(fuenteImagen, 0, nil))
-            ctx.draw(imagen, in: CGRect(x: 60, y: 300, width: 300, height: 200))
+            ctx.draw(imagen, in: CGRect(x: 60, y: 300, width: anchoFoto, height: anchoFoto * 2 / 3))
         }
         ctx.endPDFPage()
     }
@@ -144,6 +144,24 @@ private func crearPDFCMYK(en carpeta: URL) async throws -> URL {
         let otra = carpeta.appendingPathComponent("otra.pdf")
         #expect(try await ReparadorTexto.arreglar(reparado, en: otra, carpeta: carpeta, motor: qpdf) == 0)
         #expect(!FileManager.default.fileExists(atPath: otra.path))
+    }
+
+    /// Un PDF guardado desde macOS, con texto y una foto, no debe dar falsos avisos en «Comprimir».
+    @Test func comprimirUnPDFDeMacOSNoPierdeTexto() async throws {
+        let carpeta = try carpetaTemporal()
+        defer { try? FileManager.default.removeItem(at: carpeta) }
+        let origen = try crearPDFQuartz("informe.pdf", en: carpeta, jpeg: try jpegFoto(), anchoFoto: 60)
+        #expect(TextoPDF.extraer(origen).contains("metotrexato"))
+        var gris = AjustesPersonalizados()
+        gris.color = .grises
+        let ajustes: [any AjustesGhostscript] = PerfilCompresion.allCases + [gris]
+        for (i, ajuste) in ajustes.enumerated() {
+            let copia = carpeta.appendingPathComponent("copia-\(i).pdf")
+            let r = try await Compresor.comprimir(origen, ajustes: ajuste, en: copia)
+            // «Sin pérdida» no toca la foto, así que puede no reducir nada.
+            if ajuste as? PerfilCompresion != .sinPerdida { #expect(r.guardado, "ajuste \(i)") }
+            if r.guardado { #expect(await Perdidas.avisos(original: origen, copia: copia) == [], "ajuste \(i)") }
+        }
     }
 
     /// Ghostscript quita en PDF/A los enlaces sin la marca «se imprime».
@@ -260,6 +278,12 @@ private func crearPDFCMYK(en carpeta: URL) async throws -> URL {
                                        caracteresOriginal: 200, caracteresPerdidos: 3, tamanoOriginal: 1, tamanoNuevo: 2048)
         guard case let .hechoConAviso(aviso, _) = VistaPDFA.estado(de: conPerdida) else { Issue.record("debería avisar"); return }
         #expect(aviso.contains("3 de 200"))
+        guard case let .hechoConAviso(formulario, _) = VistaPDFA.estado(de: bueno, avisos: ["se han perdido los marcadores"])
+        else { Issue.record("debería avisar"); return }
+        #expect(formulario.hasSuffix("cumple PDF/A-2b según veraPDF. Atención: se han perdido los marcadores"))
+        guard case let .hechoConAviso(ambos, _) = VistaPDFA.estado(de: conPerdida, avisos: ["se han perdido los marcadores"])
+        else { Issue.record("debería avisar"); return }
+        #expect(ambos.contains("Atención: se han perdido los marcadores; se han perdido 3 de 200"))
         let sinValidar = ResultadoPDFA(destino: url, validado: false, coloresConvertidos: true,
                                        caracteresOriginal: 100, caracteresPerdidos: 0, tamanoOriginal: 1, tamanoNuevo: 2048)
         guard case let .hechoConAviso(otro, _) = VistaPDFA.estado(de: sinValidar) else { Issue.record("debería avisar"); return }

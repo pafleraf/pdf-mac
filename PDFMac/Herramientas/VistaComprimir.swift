@@ -23,6 +23,8 @@ struct VistaComprimir: View {
         let url: URL
         let tamano: Int64
         var estado = Estado.pendiente
+        /// Lo que se ha perdido en la copia, si se ha perdido algo.
+        var avisos: [String] = []
     }
 
     @State private var entradas: [Entrada] = []
@@ -77,7 +79,14 @@ struct VistaComprimir: View {
             ForEach(entradas) { entrada in
                 HStack(spacing: 10) {
                     Image(systemName: "doc.richtext").foregroundStyle(.secondary)
-                    Text(entrada.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entrada.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        if !entrada.avisos.isEmpty {
+                            Text(entrada.avisos.comoFrase)
+                                .font(.callout).foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     Spacer()
                     estado(de: entrada)
                 }
@@ -222,7 +231,10 @@ struct VistaComprimir: View {
         guard let carpeta = Dialogos.elegirCarpeta(en: entradas.first?.url.deletingLastPathComponent()) else { return }
         let ajustes: any AjustesGhostscript = perfil.fijo ?? personalizados
         aviso = nil
-        for i in entradas.indices { entradas[i].estado = .pendiente }
+        for i in entradas.indices {
+            entradas[i].estado = .pendiente
+            entradas[i].avisos = []
+        }
         tarea = Task {
             defer { tarea = nil }
             for i in entradas.indices {
@@ -232,6 +244,9 @@ struct VistaComprimir: View {
                 entradas[i].estado = .comprimiendo
                 do {
                     let resultado = try await Compresor.comprimir(origen, ajustes: ajustes, en: destino)
+                    if let copia = resultado.destino {
+                        entradas[i].avisos = await Perdidas.avisos(original: origen, copia: copia)
+                    }
                     entradas[i].estado = .hecho(resultado)
                 } catch is CancellationError {
                     entradas[i].estado = .pendiente
@@ -254,7 +269,9 @@ struct VistaComprimir: View {
         let antes = resultados.reduce(0) { $0 + $1.original }
         let despues = resultados.reduce(0) { $0 + $1.comprimido }
         let total = 1 - Double(despues) / Double(antes)
+        let revisar = entradas.count { !$0.avisos.isEmpty }
         return "Ahorrado \(tamano(antes - despues)) en total (−\(porcentaje(total)))."
+            + (revisar == 0 ? "" : " \(revisar) para revisar.")
     }
 
     private func tamano(_ bytes: Int64) -> String {

@@ -98,7 +98,9 @@ struct VistaPDFA: View {
                 let r = try await ConversorPDFA.convertir(origen, en: destino) { nuevo in
                     Task { @MainActor in paso = nuevo }
                 }
-                estado = Self.estado(de: r)
+                // El texto ya lo compara el conversor.
+                let avisos = await Perdidas.avisos(original: origen, copia: r.destino, texto: false)
+                estado = Self.estado(de: r, avisos: avisos)
             } catch is CancellationError {
                 estado = .fallo("Cancelado. No se ha guardado nada.")
             } catch {
@@ -109,17 +111,18 @@ struct VistaPDFA: View {
         }
     }
 
-    static func estado(de r: ResultadoPDFA) -> EstadoTarea {
+    static func estado(de r: ResultadoPDFA, avisos: [String] = []) -> EstadoTarea {
         let tamano = ByteCountFormatter.string(fromByteCount: r.tamanoNuevo, countStyle: .file)
         var mensaje = "Guardado «\(r.destino.lastPathComponent)» (\(tamano))"
         mensaje += r.validado ? ": cumple PDF/A-2b según veraPDF" : ", sin validar"
         if r.coloresConvertidos && r.validado { mensaje += ". Los colores se han pasado a RGB" }
+        if !avisos.isEmpty { mensaje += ". Atención: " + avisos.joined(separator: "; ") }
         guard r.caracteresPerdidos > 0 else {
-            return r.validado ? .hecho(mensaje: mensaje, archivos: [r.destino])
+            return r.validado && avisos.isEmpty ? .hecho(mensaje: mensaje, archivos: [r.destino])
                               : .hechoConAviso(mensaje: mensaje, archivos: [r.destino])
         }
         let porcentaje = Double(r.caracteresPerdidos) / Double(max(r.caracteresOriginal, 1))
-        mensaje += ". Atención: se han perdido \(r.caracteresPerdidos) de \(r.caracteresOriginal) caracteres de texto"
+        mensaje += (avisos.isEmpty ? ". Atención: " : "; ") + "se han perdido \(r.caracteresPerdidos) de \(r.caracteresOriginal) caracteres de texto"
             + " (\(porcentaje.formatted(.percent.precision(.fractionLength(0...1))))); conserva el original"
         return .hechoConAviso(mensaje: mensaje, archivos: [r.destino])
     }
