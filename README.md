@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veintiséis herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veintisiete herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.13, en desarrollo. Es un proyecto personal; funciona y
-> tiene 218 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.14, en desarrollo. Es un proyecto personal; funciona y
+> tiene 230 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -59,6 +59,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | | Numerar páginas | Añade el número de página donde elijas | PDFKit |
 | | Recortar PDF | Quita márgenes o deja solo la zona que elijas | PDFKit |
 | | Cambiar tamaño de página | Lleva todas las páginas a A4, Carta u otro papel sin deformarlas | qpdf |
+| | Editar marcadores | Crea o cambia el índice que sale en la barra lateral del lector | qpdf, Vision |
 | | Rellenar formularios | Escribe en los campos de un impreso PDF y guarda una copia | PDFKit, qpdf |
 | | Añadir texto | Escribe, marca casillas o pon imágenes y flechas en cualquier sitio de la página | PDFKit, Core Text |
 | Revisar PDF | Comparar PDF | Marca las diferencias de texto entre dos versiones | PDFKit, Vision |
@@ -410,6 +411,33 @@ Se guarda junto al original como `informe-a4.pdf` (o `-tamano` con los papeles
 a medida). Antes se comprueba el tamaño de cada página, su texto y el sitio de
 las notas, los enlaces y los campos.
 
+### Editar marcadores
+
+![El índice propuesto a partir de los títulos y la página a la que lleva cada marcador](docs/capturas/marcadores.jpg)
+
+Los marcadores son el índice que los lectores muestran en la barra lateral. A
+la izquierda está la lista y a la derecha la página: al elegir un marcador se
+ve adónde lleva.
+
+- **Proponer con los títulos** busca los títulos del documento, también en
+  escaneos, y monta un borrador con sus niveles. Cada marcador lleva a la altura
+  de su título. Si ya había marcadores, pregunta si sustituirlos o añadir los
+  nuevos al final.
+- **A mano:** «+» añade uno que lleva a la página que se está viendo. Se pueden
+  renombrar, borrar, mover (con los botones o arrastrando), meter unos dentro de
+  otros y llevar a otra página. Al mover o borrar uno va también lo que tiene
+  dentro.
+- **Deshacer y rehacer** con ⌘Z y ⇧⌘Z.
+
+Los marcadores que no se tocan conservan su color, su estilo y su destino
+exacto. Los que abren una web u otro archivo se marcan con un enlace y también
+se conservan. Solo se cambia el índice, no las páginas. Si el PDF lleva una
+firma digital, se avisa de que en la copia dejará de ser válida.
+
+Se guarda junto al original como `informe-marcadores.pdf`, preparado para
+abrirse con el índice a la vista. Antes se comprueban el título, el nivel y la
+página de cada marcador, y el texto y el tamaño de todas las páginas.
+
 ### Rellenar formularios
 
 ![Rellenar formularios con la lista de campos y el siguiente vacío marcado](docs/capturas/rellenar.jpg)
@@ -614,6 +642,7 @@ pdf-mac/
 │   ├── Sellos.swift            Marca de agua y numeración
 │   ├── Recorte.swift           Recortar con la caja de recorte
 │   ├── TamanoPagina.swift      Cambiar el papel y la escala de cada página
+│   ├── Marcadores.swift        Leer, proponer, editar y guardar el índice
 │   ├── Formularios.swift       Leer y guardar formularios (PDFKit y qpdf)
 │   ├── Anadidos.swift          Textos, marcas, imágenes y flechas sobre la página
 │   ├── Comparador.swift        Comparar el texto e informe de cambios
@@ -651,7 +680,7 @@ pdf-mac/
 
 ## Pruebas
 
-218 pruebas en 30 grupos, con Swift Testing. Antes de la primera vez hay que
+230 pruebas en 31 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -714,6 +743,7 @@ derecha de la ventana principal.
 - **0.1.12** (23-dic-2026): Varias páginas por hoja, en «Ordenar PDF». Al
   cancelar, un programa externo que no responde se corta a la fuerza.
 - **0.1.13** (23-dic-2026): Cambiar tamaño de página, en «Editar PDF».
+- **0.1.14** (24-dic-2026): Editar marcadores, en «Editar PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -750,6 +780,10 @@ derecha de la ventana principal.
   archivo, sin imprimirlo ni doblarlo.
 - **Cambiar tamaño tampoco borra** lo que ya estaba recortado ni lo que se
   corta al dejar el contenido a su tamaño: no se ve, pero sigue en el archivo.
+- **Editar marcadores propone un borrador.** Encuentra los títulos por su tamaño
+  y su aspecto, así que puede saltarse alguno o tomar por título una línea que
+  no lo es, sobre todo en escaneos. Los cambios sin guardar se pierden al volver
+  a la pantalla de herramientas (al abrir otro PDF sí se pregunta).
 - **Recortar oculta, no borra.** Lo que queda fuera del recorte sigue en el
   archivo y se puede recuperar; para quitar datos de verdad está Censurar. La
   herramienta `sips` de macOS dibuja mal los PDF recortados (ignora el

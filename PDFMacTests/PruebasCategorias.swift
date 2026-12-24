@@ -3,9 +3,9 @@ import Testing
 @testable import PDF_Mac
 
 @Suite struct PruebasCategorias {
-    @Test func todosMuestraLasVeintiseisEnSuOrden() {
+    @Test func todosMuestraLasVeintisieteEnSuOrden() {
         #expect(Herramienta.lista(nil) == Herramienta.allCases)
-        #expect(Herramienta.lista(nil).count == 26)
+        #expect(Herramienta.lista(nil).count == 27)
     }
 
     @Test func cadaCategoriaTieneLasSuyas() {
@@ -13,7 +13,7 @@ import Testing
         #expect(Herramienta.lista(.optimizar) == [.comprimir, .reparar, .ocr])
         #expect(Herramienta.lista(.convertir) == [.pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .pdfA])
         #expect(Herramienta.lista(.seguridad) == [.proteger, .firmar, .censurar, .limpiar])
-        #expect(Herramienta.lista(.editar) == [.marcaDeAgua, .numerar, .recortar, .tamano, .rellenar, .anadirTexto])
+        #expect(Herramienta.lista(.editar) == [.marcaDeAgua, .numerar, .recortar, .tamano, .marcadores, .rellenar, .anadirTexto])
         #expect(Herramienta.lista(.revisar) == [.comparar])
         #expect(Categoria.allCases.map(\.nombre) == ["Ordenar PDF", "Optimizar PDF", "Convertir PDF", "Seguridad PDF", "Editar PDF", "Revisar PDF"])
     }

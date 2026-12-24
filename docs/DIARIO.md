@@ -32,6 +32,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.11: Limpiar datos ocultos.
 - 0.1.12: Varias páginas por hoja.
 - 0.1.13: Cambiar tamaño de página.
+- 0.1.14: Editar marcadores.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1304,3 +1305,47 @@ lanzaba las pruebas llevaba ese texto. La app estaba bien. Ahora cuentan solo
 los procesos de `soffice`.
 
 Siete pruebas en «Cambiar tamaño de página».
+
+## Editar marcadores (24-dic-2026, versión 0.1.14)
+
+En «Editar PDF». Crea o cambia el índice de la barra lateral.
+
+### Decisiones
+
+- El índice se maneja como una lista plana con niveles, y lo que cuelga de un
+  marcador son los que le siguen con un nivel mayor. Así subir, meter, sacar o
+  arrastrar son cambios de una lista, y deshacer es volver a la lista anterior.
+- Se guarda con qpdf (`--update-from-json`) porque PDFKit no guarda los
+  marcadores creados desde código. Cada marcador que ya existía conserva su
+  objeto y solo se cambian sus enlaces con los vecinos.
+- Al llevar a otra página un marcador que tenía una acción se quita la acción.
+  Con las dos cosas, cada lector podría ir a un sitio.
+- La propuesta usa la detección de títulos de «PDF a Markdown». Para eso la
+  lectura de páginas ha salido a una función aparte (`leerPaginas`).
+
+### Errores encontrados al probar a mano
+
+- Al elegir un marcador, la barra de botones subía y se pulsaba otra cosa. La
+  zona de abajo tiene ahora una altura fija.
+- Con un PDF sin marcadores la pantalla se encogía al centro de la ventana.
+- Al abrir otro PDF se perdían los cambios sin avisar. Ahora pregunta.
+
+### Cómo se ha comprobado
+
+- Con PDF escritos a mano: tres niveles, tildes y emojis, destinos con nombre,
+  una web, otro archivo, páginas giradas y recortadas, y un índice que da
+  vueltas. PDFKit lee lo mismo que la app.
+- Con índices hechos por LibreOffice y Ghostscript: al renombrar un marcador,
+  pypdfium2 ve ese único cambio en la lista y las páginas idénticas.
+- Con el corpus: `qpdf --check` sin avisos y el PDF dañado, rechazado.
+- La propuesta, con un documento de texto y con el mismo escaneado.
+- En la app: proponer, cancelar con un escaneo de 60 páginas, arrastrar, borrar,
+  deshacer, el aviso de firma y guardar.
+- ⌘Z y ⇧⌘Z se han probado en la app con la lista. Con el cursor en el título,
+  ⌘Z solo se ha probado en un programa mínimo con el mismo campo y el mismo
+  botón: deshace de una vez todo lo escrito seguido.
+
+qpdf renumera los objetos al guardar. Una prueba buscaba los marcadores con los
+números del original y pasaba sin comprobar nada; ahora los busca en la copia.
+
+Doce pruebas en «Editar marcadores».

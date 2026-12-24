@@ -69,6 +69,18 @@ enum ConversorMarkdown {
         _ origen: URL, quitarRepetidos: Bool = true,
         progreso: @Sendable (_ hechas: Int, _ total: Int) -> Void = { _, _ in }
     ) async throws -> ResultadoMarkdown {
+        var (paginas, reconocidas) = try await leerPaginas(origen, progreso: progreso)
+        var quitados = 0
+        if quitarRepetidos { quitados = Escritor.quitarRepetidos(&paginas) }
+        let markdown = Escritor.markdown(paginas)
+        guard !markdown.isEmpty else { throw ErrorMarkdown.sinTexto(origen.lastPathComponent) }
+        return ResultadoMarkdown(markdown: markdown, paginas: paginas.count, reconocidas: reconocidas, quitados: quitados)
+    }
+
+    /// Los bloques de cada página, en orden de lectura, y cuántas eran escaneos.
+    static func leerPaginas(
+        _ origen: URL, progreso: @Sendable (_ hechas: Int, _ total: Int) -> Void = { _, _ in }
+    ) async throws -> (paginas: [[BloqueMD]], reconocidas: Int) {
         let documento = try OperacionesPDF.abrir(origen)
         let total = documento.pageCount
         var paginas: [[BloqueMD]] = []
@@ -91,11 +103,7 @@ enum ConversorMarkdown {
                                             alturaPagina: capa?.tamano.height ?? altoEnPuntos(pagina)))
             progreso(indice + 1, total)
         }
-        var quitados = 0
-        if quitarRepetidos { quitados = Escritor.quitarRepetidos(&paginas) }
-        let markdown = Escritor.markdown(paginas)
-        guard !markdown.isEmpty else { throw ErrorMarkdown.sinTexto(origen.lastPathComponent) }
-        return ResultadoMarkdown(markdown: markdown, paginas: total, reconocidas: reconocidas, quitados: quitados)
+        return (paginas, reconocidas)
     }
 
     /// Guarda el Markdown junto al original (`informe.md`, o `informe (2).md` si ya existe).
