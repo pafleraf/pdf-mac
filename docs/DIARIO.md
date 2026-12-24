@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.17 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.18 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -36,6 +36,7 @@ al pie de la barra lateral («Versión 0.1.17 · en desarrollo»).
 - 0.1.15: Extraer tablas.
 - 0.1.16: PDF a Word.
 - 0.1.17: diseño nuevo, con barra lateral e icono por capas.
+- 0.1.18: Procesar varios PDF.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1539,3 +1540,52 @@ Las variantes se exportan sin abrir Icon Composer:
   eso hay que repasar siempre las páginas antes de guardar.
 
 Dos pruebas nuevas: el buscador y que existan todos los símbolos.
+
+## Procesar varios PDF (24-dic-2026, versión 0.1.18)
+
+Herramienta nueva en «Optimizar PDF» (`Lotes.swift` y `VistaLotes.swift`). No hace
+nada por su cuenta: llama a los motores de OCR, Comprimir, Limpiar y PDF/A.
+
+### Decisiones
+
+- **Orden fijo:** OCR, comprimir, limpiar, PDF/A. El OCR necesita la imagen sin
+  reducir, Ghostscript vuelve a escribir datos del documento y PDF/A tiene que ser lo
+  último.
+- **Cada paso en una carpeta temporal** y con el nombre original, que es el que sale en
+  los errores. Solo se coloca el resultado final.
+- **De uno en uno.** Ghostscript y Vision ya usan varios núcleos.
+- **Una copia por archivo, aunque no cambie nada**, para que la carpeta de destino
+  quede completa.
+- **Comparar con el original.** Texto, enlaces, notas, marcadores y campos. Lo que
+  reconoce el OCR también cuenta: si se pierde al comprimir, se avisa.
+- Mientras trabaja, la app pide al Mac que no se duerma por inactividad.
+
+### Errores encontrados al probar
+
+- **PDF/A perdía los enlaces.** Ghostscript, en modo PDF/A, quita los que no llevan la
+  marca «se imprime», y LibreOffice no la pone. Pasaba también en «Convertir a PDF/A»
+  desde la primera versión, sin avisar. Ahora qpdf la añade antes de convertir, solo
+  a los enlaces visibles.
+- **Los formularios se aplanan** con Ghostscript, al comprimir y al pasar a PDF/A. En
+  los lotes se avisa; en las herramientas sueltas está pendiente.
+- La comparación de texto contaba como letra perdida el U+FFFC, que PDFKit pone en el
+  sitio de una imagen. Ya no.
+- Aceptando la carpeta que propone el panel, las copias caían entre los originales y la
+  siguiente tanda las habría vuelto a procesar. Ahora van a una carpeta con
+  `-procesado` y, al recorrer carpetas, las copias se saltan.
+- En la lista, los avisos quedaban cortados. Ahora van en su propia línea.
+- PDFKit no guarda el índice que se le asigna con `outlineRoot`: el PDF de prueba con
+  marcadores se crea con Quartz.
+
+### Cómo se ha comprobado
+
+- Doce pruebas nuevas. La principal encadena las cuatro tareas sobre un escaneo y
+  comprueba que el texto reconocido sigue ahí, que veraPDF lo da por bueno y que el
+  autor no vuelve a aparecer. Otra pasa 50 PDF seguidos.
+- A mano, con una carpeta ficticia de ocho PDF, uno dañado y otro con contraseña:
+  tanda completa, cancelar con Escape, quitar las subcarpetas y guardar el informe.
+  Después, en la app de verdad: elegir la carpeta en el panel, quitar un archivo y
+  aceptar el destino propuesto. Arrastrar carpetas a la ventana no se ha probado.
+- La acción de accesibilidad «cancelar» sobre el botón Cancelar cancela y además sale
+  de la herramienta, como «Atrás». Con la tecla Escape no pasa. No se ha probado con
+  VoiceOver.

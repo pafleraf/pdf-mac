@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veintinueve herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con treinta herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.17, en desarrollo. Es un proyecto personal; funciona y
-> tiene 269 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.18, en desarrollo. Es un proyecto personal; funciona y
+> tiene 281 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -45,6 +45,7 @@ fijarse en tildes ni mayúsculas, y Return abre la primera.
 | Optimizar PDF | Comprimir PDF | Reduce el tamaño con tres perfiles fijos o uno a medida | Ghostscript |
 | | Reparar PDF | Recupera lo que se pueda de un PDF dañado o que no se abre | qpdf, Ghostscript |
 | | Reconocer texto (OCR) | Hace buscable y copiable el texto de un escaneo | Vision |
+| | Procesar varios PDF | Hace una o varias tareas (OCR, comprimir, limpiar, PDF/A) a carpetas enteras | Los de cada tarea |
 | Convertir PDF | PDF a imagen | Exporta páginas a JPG o PNG (72 a 600 ppp) | PDFKit, ImageIO |
 | | Extraer imágenes | Saca las fotos y gráficos que lleva el PDF, con su calidad original | Quartz, ImageIO |
 | | Imagen a PDF | Convierte fotos o escaneos (JPEG, HEIC, PNG, TIFF…) en un PDF | Quartz |
@@ -84,8 +85,8 @@ cuatro perfiles sin guardar nada, para ver cuánto ocuparía con cada uno.*
     agua (`-marca`), numeración (`-numerado`), firma (`-firmado`) y
     contraseñas (`-protegido` o `-sin-contrasena`).
   - Junto al original, con el mismo nombre y extensión `.pdf`: Office a PDF.
-  - En la carpeta que elijas: Comprimir (`-comprimido`), Dividir y PDF a
-    imagen.
+  - En la carpeta que elijas: Comprimir (`-comprimido`), Procesar varios PDF
+    (`-procesado`), Dividir y PDF a imagen.
   - Donde digas en el cuadro de guardar: Unir, Rotar, Organizar e Imagen a PDF.
 
   Nunca se pisa un archivo que ya existe: si el nombre está ocupado, se usa
@@ -112,8 +113,8 @@ Programas externos, según las herramientas que quieras usar:
 
 | Programa | Para qué | Instalación | Tamaño aprox. |
 |---|---|---|---|
-| Ghostscript | Comprimir, Reparar y PDF/A | `brew install ghostscript` | 200 MB |
-| qpdf | Contraseñas, Reparar, PDF/A y casillas de formularios | `brew install qpdf` | 20 MB |
+| Ghostscript | Comprimir, Reparar y PDF/A, también en «Procesar varios PDF» | `brew install ghostscript` | 200 MB |
+| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios y limpiar datos ocultos | `brew install qpdf` | 20 MB |
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
@@ -256,6 +257,32 @@ línea a línea, ajustado a la inclinación. La página se ve igual píxel a pí
 las imágenes conservan sus bytes. Las páginas que ya tienen texto no se tocan.
 Unos 0,3 s por página; la primera vez en un Mac puede tardar casi un minuto
 mientras el sistema prepara el modelo.
+
+### Procesar varios PDF
+
+![Procesar varios PDF tras pasar una carpeta ficticia con ocho archivos](docs/capturas/lotes.jpg)
+
+Hace las mismas tareas a muchos PDF seguidos. Admite archivos sueltos y carpetas,
+con sus subcarpetas o sin ellas. Se marcan una o varias tareas y siempre se hacen
+en este orden:
+
+1. **Reconocer texto**, mientras las imágenes tienen toda su calidad.
+2. **Comprimir**, con el perfil Pantalla, Impresión o Sin pérdida.
+3. **Limpiar datos ocultos**, después de comprimir porque Ghostscript vuelve a
+   escribir algunos. Los marcadores se quedan, salvo que se pida quitarlos.
+4. **Convertir a PDF/A**, al final para que nada lo cambie después.
+
+De cada PDF sale una sola copia, con `-procesado`, donde elijas. Las de
+una carpeta van a otra nueva («Actas» da «Actas-procesado») con las mismas subcarpetas,
+para no mezclarlas con los originales. Al recorrer carpetas se saltan las copias de
+otras tandas. Si ninguna tarea tenía nada que hacer, se copia tal cual. Un
+archivo que falla se marca con el motivo y los demás siguen; de ese no se guarda
+nada. Al cancelar se conservan las copias ya terminadas.
+
+La copia se compara con el original y se marca «para revisar» si faltan texto,
+enlaces, notas, marcadores o campos de formulario, si el original llevaba una firma
+digital o si pierde la contraseña de permisos. «Guardar informe…» deja un CSV con
+lo que ha pasado en cada archivo.
 
 ### PDF a imagen e Imagen a PDF
 
@@ -420,7 +447,8 @@ guardado y se comparan el texto, las tablas y las imágenes.
 PDF/A-2b en cuatro pasos:
 
 1. qpdf añade a las fuentes la tabla que relaciona glifos y letras, si falta.
-   Sin ella, los PDF hechos en macOS perdían el texto al convertirse.
+   Sin ella, los PDF hechos en macOS perdían el texto al convertirse. También
+   marca los enlaces como imprimibles, porque si no Ghostscript los quita.
 2. Ghostscript convierte sin tocar los colores ni recomprimir las fotos.
 3. veraPDF valida el resultado. Si no cumple, se repite pasando los colores a
    RGB; si sigue sin cumplir, no se guarda nada.
@@ -709,6 +737,7 @@ pdf-mac/
 │   ├── AjustesPersonalizados.swift  Perfil Personalizado
 │   ├── Analizador.swift        Recorre el PDF y describe imágenes y fuentes
 │   ├── Reconocedor.swift       OCR con Vision
+│   ├── Lotes.swift             Varias tareas seguidas a muchos PDF
 │   ├── CapaPagina.swift        Capa que se dibuja encima de cada página
 │   ├── Sellos.swift            Marca de agua y numeración
 │   ├── Recorte.swift           Recortar con la caja de recorte
@@ -760,7 +789,7 @@ pdf-mac/
 
 ## Pruebas
 
-269 pruebas en 37 grupos, con Swift Testing. Antes de la primera vez hay que
+281 pruebas en 38 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -832,6 +861,8 @@ de la barra lateral.
   las páginas tumbadas.
 - **0.1.17** (24-dic-2026): diseño nuevo según las guías de Apple para macOS 27:
   barra lateral, buscador, botón principal arriba e icono por capas.
+- **0.1.18** (24-dic-2026): Procesar varios PDF, en «Optimizar PDF». «Convertir a
+  PDF/A» conserva los enlaces, que antes se perdían en muchos documentos.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -877,8 +908,12 @@ de la barra lateral.
   Tampoco quita la estructura de accesibilidad ni los nombres de las fuentes.
   Un PDF con firma digital pierde la validez de la firma al limpiarlo, y los
   datos de quien firmó siguen dentro.
-- **PDF a Word** no existe: el resultado nunca queda exacto y se ha dejado
-  fuera por ahora.
+- **Comprimir y PDF/A aplanan los formularios.** Ghostscript deja a la vista lo que
+  hay escrito, pero en la copia ya no se puede rellenar. Solo avisa «Procesar varios
+  PDF»; las dos herramientas sueltas todavía no.
+- **Procesar varios PDF** va de uno en uno y no recuerda la lista: al volver a la
+  pantalla principal se cancela lo que quede. No admite contraseñas ni el perfil
+  Personalizado. La tanda más larga probada es de 50 PDF pequeños.
 - **La firma no es una firma digital** con certificado.
 - **El folleto** no se ha probado en papel: el orden está comprobado en el
   archivo, sin imprimirlo ni doblarlo.

@@ -63,9 +63,10 @@ enum TextoPDF {
         PDFDocument(url: url)?.string ?? ""
     }
 
-    /// Sin espacios y con las ligaduras («ﬁ») separadas, para comparar.
+    /// Sin espacios y con las ligaduras («ﬁ») separadas, para comparar. Tampoco
+    /// cuenta el U+FFFC, que PDFKit pone en el sitio de una imagen y no es texto.
     static func normalizado(_ texto: String) -> String {
-        texto.precomposedStringWithCompatibilityMapping.filter { !$0.isWhitespace }
+        texto.precomposedStringWithCompatibilityMapping.filter { !$0.isWhitespace && $0 != "\u{FFFC}" }
     }
 
     /// Caracteres del original que faltan en el resultado, contando cuántas
@@ -78,18 +79,23 @@ enum TextoPDF {
     }
 }
 
-/// Añade una tabla ToUnicode a las fuentes simples que no la tienen.
+/// Arregla antes de convertir dos cosas que Ghostscript pierde en modo PDF/A.
 ///
-/// En modo PDF/A, Ghostscript convierte las fuentes TrueType en fuentes CID y
+/// Los enlaces sin la marca «se imprime»: PDF/A la exige y Ghostscript, en vez
+/// de ponerla, quita el enlace. Muchos programas (LibreOffice, por ejemplo) no
+/// la ponen.
+///
+/// Y las fuentes simples sin tabla ToUnicode, a las que se les añade.
+/// Ghostscript convierte las fuentes TrueType en fuentes CID y
 /// solo conserva la correspondencia con el texto si el original traía
 /// ToUnicode. Los PDF que crea macOS (Quartz) no la traen, así que sin esto
 /// el resultado se ve igual pero ya no se puede buscar ni copiar el texto.
 enum ReparadorTexto {
 
-    /// Escribe en `destino` una copia con las tablas añadidas y devuelve
-    /// cuántas fuentes ha arreglado. Si no hay nada que arreglar o algo
-    /// falla, devuelve 0 y no escribe nada.
-    static func anadirToUnicode(_ origen: URL, en destino: URL, carpeta: URL, motor: MotorQpdf) async throws -> Int {
+    /// Escribe en `destino` una copia arreglada y devuelve cuántas fuentes y
+    /// objetos con enlaces ha cambiado. Si no hay nada que arreglar o algo
+    /// falla, devuelve 0 y no escribe nada. Sin `fuentes`, solo los enlaces.
+    static func arreglar(_ origen: URL, en destino: URL, fuentes: Bool = true, carpeta: URL, motor: MotorQpdf) async throws -> Int {
         let objetosJSON = carpeta.appendingPathComponent("objetos.json")
         let (lectura, _) = try await motor.ejecutar(argumentos: [
             origen.path, "--json-output", "--json-stream-data=none", objetosJSON.path,
@@ -104,7 +110,13 @@ enum ReparadorTexto {
         var cambios: [String: Any] = [:]
         var arregladas = 0
         for (clave, objeto) in objetos {
-            guard let valor = (objeto as? [String: Any])?["value"] as? [String: Any],
+            guard let contenido = (objeto as? [String: Any])?["value"] else { continue }
+            if let conEnlaces = imprimirEnlaces(contenido) {
+                cambios[clave] = ["value": conEnlaces]
+                arregladas += 1
+                continue
+            }
+            guard fuentes, let valor = contenido as? [String: Any],
                   valor["/Type"] as? String == "/Font", valor["/ToUnicode"] == nil,
                   let tipo = valor["/Subtype"] as? String,
                   let codificacion = codificacion(tipo: tipo, encoding: valor["/Encoding"])
@@ -130,6 +142,29 @@ enum ReparadorTexto {
         ])
         guard escritura == 0 || escritura == 3, FileManager.default.fileExists(atPath: destino.path) else { return 0 }
         return arregladas
+    }
+
+    /// El mismo valor con sus enlaces marcados para imprimir, o `nil` si no hay
+    /// ninguno que cambiar. Los que están ocultos a propósito se dejan.
+    static func imprimirEnlaces(_ valor: Any) -> Any? {
+        if let lista = valor as? [Any] {
+            let nuevos = lista.map(imprimirEnlaces)
+            guard nuevos.contains(where: { $0 != nil }) else { return nil }
+            return zip(lista, nuevos).map { $1 ?? $0 }
+        }
+        guard var dic = valor as? [String: Any] else { return nil }
+        if dic["/Subtype"] as? String == "/Link", dic["/Rect"] != nil {
+            let marcas = dic["/F"] as? Int ?? 0
+            // Invisible (1), oculto (2), sin ver en pantalla (32) y alternar (256).
+            guard marcas & 4 == 0, marcas & (1 | 2 | 32 | 256) == 0 else { return nil }
+            dic["/F"] = marcas | 4
+            return dic
+        }
+        var cambia = false
+        for (clave, dentro) in dic {
+            if let nuevo = imprimirEnlaces(dentro) { dic[clave] = nuevo; cambia = true }
+        }
+        return cambia ? dic : nil
     }
 
     /// Solo codificaciones conocidas. Una TrueType sin /Encoding (como las de
@@ -181,8 +216,9 @@ enum ConversorPDFA {
 
     /// Convierte a PDF/A-2b.
     ///
-    /// 1. Añade ToUnicode a las fuentes que no lo tienen, si con eso el texto
-    ///    sigue saliendo igual (si no, se usa el original).
+    /// 1. Marca los enlaces para imprimir y añade ToUnicode a las fuentes que no
+    ///    lo tienen, si con eso el texto sigue saliendo igual (si no, solo lo
+    ///    primero; y si tampoco, se usa el original).
     /// 2. Ghostscript sin tocar los colores, para conservar las fotos JPEG tal
     ///    cual. Si veraPDF lo rechaza (colores de dispositivo que no casan con
     ///    el perfil sRGB), se repite pasando los colores a RGB. Sin veraPDF se
@@ -209,10 +245,12 @@ enum ConversorPDFA {
         paso(.preparando)
         var entrada = origen
         if let qpdf {
-            let reparado = carpeta.appendingPathComponent("reparado.pdf")
-            if try await ReparadorTexto.anadirToUnicode(origen, en: reparado, carpeta: carpeta, motor: qpdf) > 0,
-               TextoPDF.normalizado(TextoPDF.extraer(reparado)) == TextoPDF.normalizado(textoOriginal) {
-                entrada = reparado
+            for fuentes in [true, false] where entrada == origen {
+                let reparado = carpeta.appendingPathComponent("reparado-\(fuentes).pdf")
+                if try await ReparadorTexto.arreglar(origen, en: reparado, fuentes: fuentes, carpeta: carpeta, motor: qpdf) > 0,
+                   TextoPDF.normalizado(TextoPDF.extraer(reparado)) == TextoPDF.normalizado(textoOriginal) {
+                    entrada = reparado
+                }
             }
         }
         let definicion = carpeta.appendingPathComponent("pdfa.ps")

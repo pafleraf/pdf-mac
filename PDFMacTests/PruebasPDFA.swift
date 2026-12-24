@@ -135,15 +135,48 @@ private func crearPDFCMYK(en carpeta: URL) async throws -> URL {
         let origen = try crearPDFQuartz("informe.pdf", en: carpeta)
         let reparado = carpeta.appendingPathComponent("reparado.pdf")
         let qpdf = try #require(MotorQpdf.localizar())
-        let arregladas = try await ReparadorTexto.anadirToUnicode(origen, en: reparado, carpeta: carpeta, motor: qpdf)
+        let arregladas = try await ReparadorTexto.arreglar(origen, en: reparado, carpeta: carpeta, motor: qpdf)
         #expect(arregladas > 0)
         let antes = TextoPDF.normalizado(TextoPDF.extraer(origen))
         let despues = TextoPDF.normalizado(TextoPDF.extraer(reparado))
         #expect(antes == despues)
         // Una segunda pasada ya no tiene nada que arreglar.
         let otra = carpeta.appendingPathComponent("otra.pdf")
-        #expect(try await ReparadorTexto.anadirToUnicode(reparado, en: otra, carpeta: carpeta, motor: qpdf) == 0)
+        #expect(try await ReparadorTexto.arreglar(reparado, en: otra, carpeta: carpeta, motor: qpdf) == 0)
         #expect(!FileManager.default.fileExists(atPath: otra.path))
+    }
+
+    /// Ghostscript quita en PDF/A los enlaces sin la marca «se imprime».
+    @Test func conservaLosEnlaces() async throws {
+        let carpeta = try carpetaTemporal()
+        defer { try? FileManager.default.removeItem(at: carpeta) }
+        let origen = carpeta.appendingPathComponent("enlace.pdf"), destino = carpeta.appendingPathComponent("enlace-pdfa.pdf")
+        var caja = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let ctx = try #require(CGContext(origen as CFURL, mediaBox: &caja, nil))
+        ctx.beginPDFPage(nil)
+        ctx.setURL(try #require(URL(string: "https://example.com/guia")) as CFURL, for: CGRect(x: 60, y: 700, width: 200, height: 20))
+        ctx.endPDFPage()
+        ctx.closePDF()
+        #expect(PDFDocument(url: origen)?.page(at: 0)?.annotations.count == 1)
+        let r = try await ConversorPDFA.convertir(origen, en: destino)
+        #expect(r.validado)
+        #expect(PDFDocument(url: destino)?.page(at: 0)?.annotations.first?.url?.absoluteString == "https://example.com/guia")
+    }
+
+    @Test func losEnlacesOcultosSeDejan() {
+        func enlace(_ f: Int?) -> [String: Any] {
+            var d: [String: Any] = ["/Subtype": "/Link", "/Rect": [0, 0, 1, 1]]
+            d["/F"] = f
+            return d
+        }
+        #expect(ReparadorTexto.imprimirEnlaces(enlace(2)) == nil)
+        #expect(ReparadorTexto.imprimirEnlaces(enlace(4)) == nil)
+        #expect((ReparadorTexto.imprimirEnlaces(enlace(nil)) as? [String: Any])?["/F"] as? Int == 4)
+        // Metido dentro de la página en vez de en su propio objeto.
+        let pagina = ReparadorTexto.imprimirEnlaces(["/Type": "/Page", "/Annots": ["7 0 R", enlace(16)]] as [String: Any]) as? [String: Any]
+        let notas = pagina?["/Annots"] as? [Any]
+        #expect(notas?.first as? String == "7 0 R")
+        #expect((notas?.last as? [String: Any])?["/F"] as? Int == 20)
     }
 
     @Test func lasFotosJPEGQuedanIntactas() async throws {

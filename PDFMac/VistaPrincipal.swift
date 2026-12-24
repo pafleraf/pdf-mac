@@ -44,6 +44,7 @@ struct VistaPrincipal: View {
                         case .censurar: VistaCensurar()
                         case .limpiar: VistaLimpiar()
                         case .ocr: VistaOCR()
+                        case .lotes: VistaLotes()
                         case .marcaDeAgua: VistaMarcaDeAgua()
                         case .numerar: VistaNumerar()
                         case .recortar: VistaRecortar()
