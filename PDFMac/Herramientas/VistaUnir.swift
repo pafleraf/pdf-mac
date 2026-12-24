@@ -31,7 +31,6 @@ struct VistaUnir: View {
                 }
                 .onDeleteCommand(perform: quitarSeleccion)
             }
-            Divider()
             barraInferior
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -39,6 +38,7 @@ struct VistaUnir: View {
             return true
         }
         .navigationTitle("Unir PDF")
+        .accionPrincipal("Unir PDF", desactivada: entradas.count < 2 || estado == .trabajando, accion: unir)
         .toolbar {
             ToolbarItemGroup {
                 Button("Añadir", systemImage: "plus") { anadir(Dialogos.elegirPDF(varios: true)) }
@@ -49,18 +49,14 @@ struct VistaUnir: View {
     }
 
     private var barraInferior: some View {
-        HStack {
+        BarraEstado {
             AvisoTarea(estado: estado)
-            Spacer()
+        } acciones: {
             if !entradas.isEmpty {
-                Text("\(entradas.count) archivos · \(paginas(entradas.reduce(0) { $0 + $1.paginas }))")
+                Text("\(entradas.count == 1 ? "1 archivo" : "\(entradas.count) archivos") · \(paginas(entradas.reduce(0) { $0 + $1.paginas }))")
                     .foregroundStyle(.secondary)
             }
-            Button("Unir PDF", action: unir)
-                .keyboardShortcut(.defaultAction)
-                .disabled(entradas.count < 2 || estado == .trabajando)
         }
-        .padding(12)
     }
 
     private func anadir(_ urls: [URL]) {

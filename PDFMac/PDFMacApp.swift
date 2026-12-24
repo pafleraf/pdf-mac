@@ -6,6 +6,6 @@ struct PDFMacApp: App {
         WindowGroup {
             VistaPrincipal()
         }
-        .defaultSize(width: 920, height: 640)
+        .defaultSize(width: 1080, height: 700)
     }
 }

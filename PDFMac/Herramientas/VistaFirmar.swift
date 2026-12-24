@@ -23,15 +23,9 @@ struct VistaFirmar: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres firmar") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 AvisoTarea(estado: estado)
-                Spacer()
-                Button("Firmar", action: guardar)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || firma == nil || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             abrir(soloPDF(urls).first)
@@ -53,6 +47,7 @@ struct VistaFirmar: View {
             Text("Para firmar otra vez tendrás que dibujarla de nuevo.")
         }
         .navigationTitle("Firmar")
+        .accionPrincipal("Firmar", desactivada: origen == nil || firma == nil || estado == .trabajando, accion: guardar)
     }
 
     private func ajustes(_ origen: URL) -> some View {

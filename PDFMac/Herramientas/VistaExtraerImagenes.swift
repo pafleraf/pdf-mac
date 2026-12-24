@@ -42,18 +42,13 @@ struct VistaExtraerImagenes: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF del que quieres sacar las imágenes") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 AvisoTarea(estado: estado)
-                Spacer()
+            } acciones: {
                 if estado == .trabajando {
                     Button("Cancelar") { tarea?.cancel() }
                 }
-                Button("Extraer imágenes", action: extraer)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || !paginasValidas || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -62,6 +57,7 @@ struct VistaExtraerImagenes: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Extraer imágenes")
+        .accionPrincipal("Extraer imágenes", desactivada: origen == nil || !paginasValidas || estado == .trabajando, accion: extraer)
     }
 
     /// Páginas elegidas, desde 0; `nil` son todas.

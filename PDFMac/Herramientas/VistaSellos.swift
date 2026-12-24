@@ -78,21 +78,16 @@ struct VistaSello<Ajustes: View, Clave: Equatable & Sendable>: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 AvisoTarea(estado: estado)
-                Spacer()
-                Button(textoBoton, action: guardar)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             abrir(soloPDF(urls).first)
             return true
         }
         .navigationTitle(titulo)
+        .accionPrincipal(textoBoton, desactivada: origen == nil || estado == .trabajando, accion: guardar)
     }
 
     private struct Previa: Equatable, Sendable {

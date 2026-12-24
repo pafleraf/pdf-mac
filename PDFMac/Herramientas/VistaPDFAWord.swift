@@ -31,23 +31,18 @@ struct VistaPDFAWord: View {
                     vistaPrevia.frame(minWidth: 360, maxWidth: .infinity)
                 }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if estado == .trabajando {
                     ProgressView().controlSize(.small)
                     Text(textoAvance)
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if estado == .trabajando {
                     Button("Cancelar") { tarea?.cancel() }
                 }
-                Button("Convertir a Word", action: convertir)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(archivos.isEmpty || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -56,6 +51,7 @@ struct VistaPDFAWord: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("PDF a Word")
+        .accionPrincipal("Convertir a Word", desactivada: archivos.isEmpty || estado == .trabajando, accion: convertir)
     }
 
     // MARK: Lista
@@ -120,6 +116,7 @@ struct VistaPDFAWord: View {
                 Image(systemName: "doc.richtext").font(.system(size: 40)).foregroundStyle(.tertiary)
                 Text("Pulsa «Convertir a Word» para ver aquí el resultado.")
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
                 Text("Es un documento pensado para editar: se mantienen los títulos, las listas, las tablas y las imágenes, pero no el diseño exacto de la página. La primera vez puede tardar un minuto mientras el sistema prepara el análisis.")
                     .font(.callout)
                     .foregroundStyle(.tertiary)

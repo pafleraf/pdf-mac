@@ -44,7 +44,6 @@ struct VistaComprimir: View {
             }
             Divider()
             selectorPerfil
-            Divider()
             barraInferior
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -57,6 +56,7 @@ struct VistaComprimir: View {
             PanelAnalisis(url: entradaAnalizada?.url, personalizados: personalizados)
                 .inspectorColumnWidth(min: 260, ideal: 300, max: 420)
         }
+        .accionPrincipal("Comprimir", desactivada: entradas.isEmpty || trabajando, accion: comprimir)
         .toolbar {
             ToolbarItem {
                 Button("Análisis", systemImage: "sidebar.right") { mostrarAnalisis.toggle() }
@@ -151,15 +151,10 @@ struct VistaComprimir: View {
                 .fixedSize()
                 .disabled(!personalizados.reducirResolucion)
             }
-            HStack(spacing: 16) {
-                Picker("Calidad de imagen", selection: $personalizados.calidad) {
-                    ForEach(AjustesPersonalizados.Calidad.allCases) { Text($0.nombre).tag($0) }
-                }
-                .fixedSize()
-                Picker("Color", selection: $personalizados.color) {
-                    ForEach(AjustesPersonalizados.Color.allCases) { Text($0.nombre).tag($0) }
-                }
-                .fixedSize()
+            // Con el panel de análisis abierto en una ventana estrecha no caben en una línea.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { calidadYColor }
+                VStack(alignment: .leading, spacing: 8) { calidadYColor }
             }
             Text("Se aplica siempre, aunque la imagen ya esté cerca de esa resolución o sea JPEG.")
                 .font(.callout).foregroundStyle(.secondary)
@@ -170,25 +165,31 @@ struct VistaComprimir: View {
         }
     }
 
+    @ViewBuilder private var calidadYColor: some View {
+        Picker("Calidad de imagen", selection: $personalizados.calidad) {
+            ForEach(AjustesPersonalizados.Calidad.allCases) { Text($0.nombre).tag($0) }
+        }
+        .fixedSize()
+        Picker("Color", selection: $personalizados.color) {
+            ForEach(AjustesPersonalizados.Color.allCases) { Text($0.nombre).tag($0) }
+        }
+        .fixedSize()
+    }
+
     private var barraInferior: some View {
-        HStack {
+        BarraEstado {
             if let aviso {
                 Text(aviso).foregroundStyle(.secondary)
             } else if let mensaje = primerError {
                 Label(mensaje, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.red).lineLimit(2).textSelection(.enabled)
             }
-            Spacer()
+        } acciones: {
             if trabajando {
                 Button("Cancelar") { tarea?.cancel() }
                     .keyboardShortcut(.cancelAction)
-            } else {
-                Button("Comprimir", action: comprimir)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(entradas.isEmpty)
             }
         }
-        .padding(12)
     }
 
     private var primerError: String? {

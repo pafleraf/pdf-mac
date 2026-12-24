@@ -33,23 +33,18 @@ struct VistaPDFAMarkdown: View {
                     vistaPrevia.frame(minWidth: 360, maxWidth: .infinity)
                 }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if estado == .trabajando {
                     ProgressView().controlSize(.small)
                     Text(textoAvance)
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if estado == .trabajando {
                     Button("Cancelar") { tarea?.cancel() }
                 }
-                Button("Convertir a Markdown", action: convertir)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(archivos.isEmpty || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -58,6 +53,7 @@ struct VistaPDFAMarkdown: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("PDF a Markdown")
+        .accionPrincipal("Convertir a Markdown", desactivada: archivos.isEmpty || estado == .trabajando, accion: convertir)
     }
 
     // MARK: Lista
@@ -119,6 +115,7 @@ struct VistaPDFAMarkdown: View {
                 Image(systemName: "number.square").font(.system(size: 40)).foregroundStyle(.tertiary)
                 Text("Pulsa «Convertir a Markdown» para ver aquí el resultado.")
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
                 Text("Los títulos, las listas, las tablas y los enlaces se mantienen. La primera vez puede tardar un minuto mientras el sistema prepara el análisis.")
                     .font(.callout)
                     .foregroundStyle(.tertiary)

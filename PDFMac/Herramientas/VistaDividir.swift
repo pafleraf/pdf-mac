@@ -55,21 +55,16 @@ struct VistaDividir: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres dividir") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 AvisoTarea(estado: estado)
-                Spacer()
-                Button("Dividir PDF", action: dividir)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || (try? grupos.get()) == nil || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             abrir(soloPDF(urls).first)
             return true
         }
         .navigationTitle("Dividir PDF")
+        .accionPrincipal("Dividir PDF", desactivada: origen == nil || (try? grupos.get()) == nil || estado == .trabajando, accion: dividir)
     }
 
     /// Páginas (desde 1) de cada archivo que se va a crear.

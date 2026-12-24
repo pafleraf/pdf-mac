@@ -7,13 +7,15 @@ options:
   deploymentTarget:
     macOS: "27.0"
   createIntermediateGroups: true
+  # Así los textos que pone el sistema (paneles, menús, avisos) salen en español.
+  developmentLanguage: es
 
 settings:
   base:
     SWIFT_VERSION: "6.0"
     ARCHS: arm64
-    MARKETING_VERSION: "0.1.16"
-    CURRENT_PROJECT_VERSION: "17"
+    MARKETING_VERSION: "0.1.17"
+    CURRENT_PROJECT_VERSION: "18"
     # Firma local (ad hoc): suficiente para uso propio y del entorno.
     CODE_SIGN_IDENTITY: "-"
     CODE_SIGN_STYLE: Manual
@@ -31,7 +33,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.pdfmac.app
         PRODUCT_NAME: PDF Mac
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: IconoApp
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: PDF Mac
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity

@@ -45,25 +45,21 @@ struct VistaComparar: View {
                     : "Pulsa «Comparar»") { elegir() }
                     .disabled(trabajando)
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if trabajando {
                     ProgressView().controlSize(.small)
                     Text(progreso.isEmpty ? "Trabajando…" : progreso)
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if trabajando {
                     Button("Cancelar") { tarea?.cancel() }
                 }
-                Button("Guardar informe…", action: guardarInforme)
-                    .disabled(resultado == nil || trabajando)
-                Button("Comparar", action: comparar)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(antes == nil || despues == nil || trabajando)
+                if resultado != nil, !trabajando {
+                    Button("Guardar informe…", action: guardarInforme)
+                }
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard !trabajando else { return false }
@@ -72,6 +68,7 @@ struct VistaComparar: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Comparar PDF")
+        .accionPrincipal("Comparar", desactivada: antes == nil || despues == nil || trabajando, accion: comparar)
     }
 
     private func ranura(_ titulo: String, url: URL?, poner: @escaping (URL) -> Void) -> some View {

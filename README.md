@@ -7,10 +7,10 @@ importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
 internet, así que se puede usar con documentos que no deberían salir del
 ordenador.
 
-![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
+![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.16, en desarrollo. Es un proyecto personal; funciona y
-> tiene 267 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.17, en desarrollo. Es un proyecto personal; funciona y
+> tiene 269 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -31,8 +31,9 @@ ordenador.
 
 ## Herramientas
 
-La ventana principal tiene una barra arriba para filtrar por categoría.
-Cada herramienta está en una categoría, y «Todos» las muestra todas.
+Las categorías están en la barra lateral, que se puede ocultar. Cada herramienta
+está en una, y «Todos» las muestra todas. El buscador mira en todas a la vez, sin
+fijarse en tildes ni mayúsculas, y Return abre la primera.
 
 | Categoría | Herramienta | Qué hace | Motor |
 |---|---|---|---|
@@ -148,12 +149,13 @@ Ghostscript y el resto de programas como procesos externos.
 
 ## Uso
 
-1. Elige una herramienta en la ventana principal. La barra de arriba filtra
-   por categoría y la app recuerda la última que elegiste.
+1. Elige una herramienta en la ventana principal. La barra lateral filtra por
+   categoría y la app recuerda la última que elegiste.
 2. Arrastra los archivos a la ventana o haz clic para elegirlos.
 3. Ajusta las opciones; muchas herramientas tienen vista previa que se rehace
    al cambiar un ajuste.
-4. Pulsa el botón de la herramienta. Según cuál sea, el archivo se guarda
+4. Pulsa el botón azul de arriba a la derecha. El progreso y el resultado salen
+   abajo. Según cuál sea, el archivo se guarda
    junto al original o te pregunta dónde (ver
    [Cómo trata tus archivos](#cómo-trata-tus-archivos)).
 
@@ -298,7 +300,7 @@ si ha fallado.
 
 ### HTML a PDF
 
-![HTML a PDF tras convertir una página de Wikipedia](docs/capturas/html.jpg)
+![HTML a PDF tras convertir una página ficticia](docs/capturas/html.jpg)
 
 Convierte una dirección web o un archivo `.html` del Mac. Usa WebKit, el
 motor de Safari, así que no hay que instalar nada. La página se imprime por
@@ -541,7 +543,7 @@ pero no se rellenan: para una firma dibujada está «Firmar».
 
 ### Añadir texto
 
-![Añadir texto con un impreso sin campos relleno a mano, una marca, una flecha y un sello](docs/capturas/anadir.jpg)
+![Añadir texto con un impreso ficticio sin campos, relleno a mano, con una marca, un recuadro y una flecha](docs/capturas/anadir.jpg)
 
 Es para los impresos que no traen campos (los que se imprimen para rellenar
 a boli) y para cualquier PDF en el que haga falta escribir algo. La página se
@@ -647,7 +649,7 @@ Se guarda junto al original como `informe-censurado.pdf`.
 
 ### Limpiar datos ocultos
 
-![Limpiar datos ocultos con lo que lleva un impreso ficticio](docs/capturas/limpiar.jpg)
+![Limpiar datos ocultos con lo que lleva un informe ficticio](docs/capturas/limpiar.jpg)
 
 Al abrir el PDF enseña lo que lleva dentro y no se ve en las páginas:
 
@@ -695,9 +697,9 @@ pdf-mac/
 ├── project.yml                 Definición del proyecto para XcodeGen
 ├── PDFMac/
 │   ├── PDFMacApp.swift         Punto de entrada
-│   ├── VistaPrincipal.swift    Rejilla de herramientas, barra de categorías y pie
+│   ├── VistaPrincipal.swift    Barra lateral, buscador y rejilla de herramientas
 │   ├── Herramienta.swift       Lista de herramientas y sus categorías
-│   ├── Comun.swift             Diálogos de abrir/guardar, zona para soltar archivos, avisos
+│   ├── Comun.swift             Diálogos, zona para soltar archivos, avisos, botón principal
 │   ├── OperacionesPDF.swift    Unir, dividir y aplicar un plan de páginas
 │   ├── Hojas.swift             Varias páginas por hoja y folleto
 │   ├── Rangos.swift            Interpreta rangos como «1-3, 5, 8-»
@@ -733,6 +735,7 @@ pdf-mac/
 │   ├── ConversorPDFA.swift     PDF/A con qpdf, Ghostscript y veraPDF
 │   ├── Contrasenas.swift       Proteger y quitar contraseñas con qpdf
 │   ├── Firma.swift             Firma dibujada: trazos, colocación y guardado
+│   ├── IconoApp.icon           Icono por capas (se edita con Icon Composer)
 │   └── Herramientas/           Una vista por herramienta
 ├── PDFMacTests/                Pruebas con Swift Testing
 ├── scripts/
@@ -749,14 +752,15 @@ pdf-mac/
 1. Añade un caso a `Herramienta` en `PDFMac/Herramienta.swift`, con su nombre,
    descripción, símbolo SF Symbols y categoría. La categoría es obligatoria:
    sin ella no compila. Si no encaja en ninguna, crea una nueva.
-2. Crea su vista en `PDFMac/Herramientas/` y enlázala en `VistaPrincipal`.
-3. Para una categoría nueva, basta un caso más en `Categoria`: la barra se
-   actualiza sola.
+2. Crea su vista en `PDFMac/Herramientas/` y enlázala en `VistaPrincipal`. El
+   botón va con `.accionPrincipal`, y el progreso y el resultado, en `BarraEstado`.
+3. Para una categoría nueva, basta un caso más en `Categoria`, con su símbolo: la
+   barra lateral se actualiza sola.
 4. Ejecuta `xcodegen generate` para que Xcode vea los archivos nuevos.
 
 ## Pruebas
 
-267 pruebas en 37 grupos, con Swift Testing. Antes de la primera vez hay que
+269 pruebas en 37 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -801,8 +805,8 @@ scripts/linea-base.sh pruebas/corpus/propios
 
 ## Versiones
 
-La versión está en `project.yml` (`MARKETING_VERSION`) y se ve abajo a la
-derecha de la ventana principal.
+La versión está en `project.yml` (`MARKETING_VERSION`) y se ve al pie
+de la barra lateral.
 
 - **0.1.0** (9-dic-2026): las catorce herramientas y la barra de categorías.
 - **0.1.1** (12-dic-2026): PDF a Markdown.
@@ -826,6 +830,8 @@ derecha de la ventana principal.
 - **0.1.15** (24-dic-2026): Extraer tablas, en «Convertir PDF». «PDF a Markdown»
   recupera cifras sueltas que antes perdía en las tablas escaneadas y endereza
   las páginas tumbadas.
+- **0.1.17** (24-dic-2026): diseño nuevo según las guías de Apple para macOS 27:
+  barra lateral, buscador, botón principal arriba e icono por capas.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.

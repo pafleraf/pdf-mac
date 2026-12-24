@@ -23,7 +23,6 @@ struct VistaImagenAPDF: View {
                     ajustes.frame(minWidth: 240, idealWidth: 280, maxWidth: 320)
                 }
             }
-            Divider()
             barraInferior
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -31,6 +30,7 @@ struct VistaImagenAPDF: View {
             return true
         }
         .navigationTitle("Imagen a PDF")
+        .accionPrincipal("Crear PDF", desactivada: entradas.isEmpty || estado == .trabajando, accion: crear)
         .toolbar {
             ToolbarItemGroup {
                 Button("Añadir", systemImage: "plus") { anadir(Dialogos.elegirImagenes()) }
@@ -79,20 +79,16 @@ struct VistaImagenAPDF: View {
     }
 
     private var barraInferior: some View {
-        HStack {
+        BarraEstado {
             AvisoTarea(estado: estado)
-            Spacer()
+        } acciones: {
             if !entradas.isEmpty {
                 Text(entradas.count == 1 ? "1 imagen" : "\(entradas.count) imágenes").foregroundStyle(.secondary)
             }
             if let cancelacion, estado == .trabajando {
                 Button("Cancelar") { cancelacion.cancelar() }
             }
-            Button("Crear PDF", action: crear)
-                .keyboardShortcut(.defaultAction)
-                .disabled(entradas.isEmpty || estado == .trabajando)
         }
-        .padding(12)
     }
 
     private func anadir(_ urls: [URL]) {

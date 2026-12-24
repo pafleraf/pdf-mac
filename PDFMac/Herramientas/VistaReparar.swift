@@ -51,23 +51,18 @@ struct VistaReparar: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres reparar") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if !hayQpdf && !hayGhostscript {
                     Label(ErrorReparar.sinProgramas.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if estado == .trabajando {
                     Button("Cancelar") { tarea?.cancel() }
                 }
-                Button("Reparar", action: reparar)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || (!hayQpdf && !hayGhostscript) || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -76,6 +71,7 @@ struct VistaReparar: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Reparar PDF")
+        .accionPrincipal("Reparar", desactivada: origen == nil || (!hayQpdf && !hayGhostscript) || estado == .trabajando, accion: reparar)
     }
 
     private func abrir(_ url: URL?) {

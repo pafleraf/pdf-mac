@@ -42,8 +42,7 @@ struct VistaPDFA: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres convertir a PDF/A") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if !hayGhostscript {
                     Label(ErrorPDFA.faltaGhostscript.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
@@ -53,15 +52,11 @@ struct VistaPDFA: View {
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if estado == .trabajando {
                     Button("Cancelar") { tarea?.cancel() }
                 }
-                Button("Convertir a PDF/A", action: convertir)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || !hayGhostscript || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -70,6 +65,7 @@ struct VistaPDFA: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Convertir a PDF/A")
+        .accionPrincipal("Convertir a PDF/A", desactivada: origen == nil || !hayGhostscript || estado == .trabajando, accion: convertir)
     }
 
     private var textoPaso: String {

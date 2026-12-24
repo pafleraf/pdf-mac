@@ -38,8 +38,7 @@ struct VistaCensurar: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres censurar") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if leyendo {
                     ProgressView().controlSize(.small)
                     Text("Leyendo el texto… página \(leidas) de \(total) (las escaneadas tardan más)")
@@ -47,12 +46,7 @@ struct VistaCensurar: View {
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
-                Button("Censurar y guardar", action: guardar)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || activas == 0 || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             abrir(soloPDF(urls).first)
@@ -60,6 +54,7 @@ struct VistaCensurar: View {
         }
         .onDisappear { lectura?.cancel() }
         .navigationTitle("Censurar PDF")
+        .accionPrincipal("Censurar y guardar", desactivada: origen == nil || activas == 0 || estado == .trabajando, accion: guardar)
     }
 
     private var leyendo: Bool { documento != nil && textos == nil && lectura != nil }
@@ -309,6 +304,7 @@ private struct PaginaParaCensurar: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .padding(.vertical, 8)
+                .padding(.horizontal, 12)
             Group {
                 if let imagen {
                     Image(decorative: imagen, scale: 1)

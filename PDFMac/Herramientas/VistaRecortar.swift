@@ -34,15 +34,9 @@ struct VistaRecortar: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres recortar") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 AvisoTarea(estado: estado)
-                Spacer()
-                Button("Recortar", action: recortar)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || estado == .trabajando || (modo == .recuadro && margenes.esCero))
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -50,6 +44,7 @@ struct VistaRecortar: View {
             return true
         }
         .navigationTitle("Recortar PDF")
+        .accionPrincipal("Recortar", desactivada: origen == nil || estado == .trabajando || (modo == .recuadro && margenes.esCero), accion: recortar)
     }
 
     private func ajustes(_ origen: URL) -> some View {
@@ -258,7 +253,7 @@ private struct PaginaParaRecortar: View {
                     }
                 } else if automatico {
                     Text("Página en blanco: se queda como está")
-                        .padding(6).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                        .padding(.horizontal, 12).padding(.vertical, 7).glassEffect()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .foregroundStyle(.primary)
                 }

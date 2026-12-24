@@ -74,23 +74,18 @@ struct VistaHTMLAPDF: View {
                 }
             }
             .formStyle(.grouped)
-            Divider()
-            HStack {
+            BarraEstado {
                 if estado == .trabajando {
                     ProgressView().controlSize(.small)
                     Text("Cargando la página y creando el PDF…")
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if estado == .trabajando {
                     Button("Cancelar") { tarea?.cancel() }
                 }
-                Button("Convertir a PDF", action: convertir)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(url == nil || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando,
@@ -102,6 +97,7 @@ struct VistaHTMLAPDF: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("HTML a PDF")
+        .accionPrincipal("Convertir a PDF", desactivada: url == nil || estado == .trabajando, accion: convertir)
     }
 
     private func convertir() {

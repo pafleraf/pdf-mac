@@ -1,9 +1,10 @@
+import AppKit
 import Foundation
 import Testing
 @testable import PDF_Mac
 
 @Suite struct PruebasCategorias {
-    @Test func todosMuestraLasVeintiochoEnSuOrden() {
+    @Test func todosMuestraLasVeintinueveEnSuOrden() {
         #expect(Herramienta.lista(nil) == Herramienta.allCases)
         #expect(Herramienta.lista(nil).count == 29)
     }
@@ -26,7 +27,26 @@ import Testing
         #expect(Categoria.allCases.allSatisfy { !Herramienta.lista($0).isEmpty })
     }
 
-    /// Lo que se ve abajo a la derecha sale de la configuración de la app.
+    @Test func elBuscadorNoMiraTildesNiMayusculasNiPlurales() {
+        #expect(Herramienta.buscar("PDF a word").first == .pdfAWord)
+        #expect(Herramienta.buscar("PÁGINAS numeros") == [.numerar])
+        #expect(Herramienta.buscar("contrasena").first == .proteger)
+        // Las que lo llevan en el nombre van antes que las que solo lo mencionan.
+        #expect(Herramienta.buscar("imagen").prefix(3) == [.pdfAImagen, .extraerImagenes, .imagenAPDF])
+        // También por categoría.
+        #expect(Set(Herramienta.lista(.seguridad)).isSubset(of: Herramienta.buscar("seguridad")))
+        #expect(Herramienta.buscar("  ") == Herramienta.allCases)
+        #expect(Herramienta.buscar("zanahoria").isEmpty)
+    }
+
+    /// Un símbolo mal escrito sale en blanco sin avisar.
+    @Test func todosLosSimbolosExisten() {
+        for nombre in Categoria.allCases.map(\.simbolo) + Herramienta.allCases.map(\.simbolo) {
+            #expect(NSImage(systemSymbolName: nombre, accessibilityDescription: nil) != nil, "\(nombre)")
+        }
+    }
+
+    /// Lo que se ve al pie de la barra lateral sale de la configuración de la app.
     @Test func laVersionEsLaDeLaConfiguracion() throws {
         let configurada = try #require(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
         #expect(InfoApp.version == configurada)

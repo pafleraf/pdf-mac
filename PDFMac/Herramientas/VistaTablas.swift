@@ -62,21 +62,16 @@ struct VistaTablas: View {
                 ZonaSoltar(texto: "Elige el PDF con las tablas") { abrir(Dialogos.elegirPDF(varios: false).first) }
                     .disabled(trabajando)
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if trabajando {
                     ProgressView().controlSize(.small)
                     Text(avance ?? "Guardando…")
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if avance != nil { Button("Cancelar") { tarea?.cancel() } }
-                Button(paraGuardar.count == 1 ? "Guardar 1 tabla" : "Guardar \(paraGuardar.count) tablas", action: guardar)
-                    .keyboardShortcut("s")
-                    .disabled(paraGuardar.isEmpty || trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard !trabajando else { return false }
@@ -96,6 +91,7 @@ struct VistaTablas: View {
         .onChange(of: decimales) { rehacer() }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Extraer tablas")
+        .accionPrincipal(paraGuardar.count == 1 ? "Guardar 1 tabla" : "Guardar \(paraGuardar.count) tablas", atajo: KeyboardShortcut("s"), desactivada: paraGuardar.isEmpty || trabajando, accion: guardar)
     }
 
     // MARK: Lista de tablas

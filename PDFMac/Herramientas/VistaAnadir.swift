@@ -54,15 +54,9 @@ struct VistaAnadir: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF en el que quieres escribir") { pedirCambio() }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 AvisoTarea(estado: estado)
-                Spacer()
-                Button("Guardar copia", action: guardar)
-                    .keyboardShortcut("s", modifiers: .command)
-                    .disabled(origen == nil || utiles.isEmpty || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = soloPDF(urls).first else { return false }
@@ -75,6 +69,7 @@ struct VistaAnadir: View {
             Text("Lo añadido a este PDF se perderá.")
         }
         .navigationTitle("Añadir texto")
+        .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: origen == nil || utiles.isEmpty || estado == .trabajando, accion: guardar)
     }
 
     @State private var pendiente: URL?

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Categorías de la barra de la ventana principal. «Todos» no es una de
+/// Categorías de la barra lateral. «Todos» no es una de
 /// ellas: muestra todas las herramientas. Cada herramienta tiene que estar
 /// en una categoría.
 enum Categoria: String, CaseIterable, Identifiable, Sendable {
@@ -16,6 +16,18 @@ enum Categoria: String, CaseIterable, Identifiable, Sendable {
         case .seguridad: "Seguridad PDF"
         case .editar: "Editar PDF"
         case .revisar: "Revisar PDF"
+        }
+    }
+
+    /// Nombre de un símbolo de SF Symbols.
+    var simbolo: String {
+        switch self {
+        case .ordenar: "square.grid.2x2"
+        case .optimizar: "gauge.with.dots.needle.67percent"
+        case .convertir: "arrow.triangle.2.circlepath"
+        case .seguridad: "lock.shield"
+        case .editar: "pencil"
+        case .revisar: "doc.text.magnifyingglass"
         }
     }
 }
@@ -174,6 +186,24 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     static func lista(_ categoria: Categoria?) -> [Herramienta] {
         guard let categoria else { return allCases }
         return allCases.filter { $0.categoria == categoria }
+    }
+
+    /// Las que tienen todas las palabras escritas en el nombre, la descripción o
+    /// la categoría, sin mirar mayúsculas ni tildes. Primero, las del nombre.
+    static func buscar(_ texto: String) -> [Herramienta] {
+        func llano(_ t: String) -> String {
+            t.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "es"))
+        }
+        // Sin la «s» final, para que «números» encuentre «número».
+        let palabras = llano(texto).split(whereSeparator: \.isWhitespace)
+            .map { $0.count > 3 && $0.hasSuffix("s") ? $0.dropLast() : $0 }
+        guard !palabras.isEmpty else { return allCases }
+        func contiene(_ t: String) -> Bool { palabras.allSatisfy(llano(t).contains) }
+        let porNombre = allCases.filter { contiene($0.nombre) }
+        let resto = allCases.filter {
+            !porNombre.contains($0) && contiene([$0.nombre, $0.descripcion, $0.categoria.nombre].joined(separator: " "))
+        }
+        return porNombre + resto
     }
 
     var fase: Int {

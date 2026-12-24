@@ -34,23 +34,18 @@ struct VistaOCR: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF escaneado") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if estado == .trabajando {
                     ProgressView().controlSize(.small)
                     Text(textoAvance)
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if estado == .trabajando {
                     Button("Cancelar") { tarea?.cancel() }
                 }
-                Button("Reconocer texto", action: reconocer)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || sinTexto == 0 || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -59,6 +54,7 @@ struct VistaOCR: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Reconocer texto (OCR)")
+        .accionPrincipal("Reconocer texto", desactivada: origen == nil || sinTexto == 0 || estado == .trabajando, accion: reconocer)
     }
 
     private var resumen: String {

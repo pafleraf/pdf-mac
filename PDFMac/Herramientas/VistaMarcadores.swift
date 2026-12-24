@@ -47,21 +47,16 @@ struct VistaMarcadores: View {
                 ZonaSoltar(texto: "Elige el PDF") { abrir(Dialogos.elegirPDF(varios: false).first) }
                     .disabled(trabajando)
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if trabajando {
                     ProgressView().controlSize(.small)
                     Text(avance ?? "Trabajando…")
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if avance != nil { Button("Cancelar") { tarea?.cancel() } }
-                Button("Guardar marcadores", action: guardar)
-                    .keyboardShortcut("s")
-                    .disabled(documento == nil || trabajando || marcadores == guardados)
             }
-            .padding(12)
             .confirmationDialog("Hay cambios sin guardar", isPresented: Binding { pendiente != nil } set: { if !$0 { pendiente = nil } },
                                 presenting: pendiente) { url in
                 Button("Abrir sin guardar", role: .destructive) { cargar(url) }
@@ -87,6 +82,7 @@ struct VistaMarcadores: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Editar marcadores")
+        .accionPrincipal("Guardar marcadores", atajo: KeyboardShortcut("s"), desactivada: documento == nil || trabajando || marcadores == guardados, accion: guardar)
     }
 
     // MARK: Índice

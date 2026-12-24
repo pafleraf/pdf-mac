@@ -44,19 +44,14 @@ struct VistaRellenar: View {
             } else {
                 ZonaSoltar(texto: "Elige el formulario PDF que quieres rellenar") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 AvisoTarea(estado: estado)
-                Spacer()
+            } acciones: {
                 if documento != nil {
                     Toggle("Que no se pueda cambiar", isOn: $aplanar)
                         .help("Aplana el formulario: lo escrito pasa a formar parte de la página y ya no quedan campos.")
                 }
-                Button("Guardar…", action: guardar)
-                    .keyboardShortcut("s", modifiers: .command)
-                    .disabled(documento == nil || estado == .trabajando)
             }
-            .padding(12)
         }
         .onReceive(reloj) { _ in leerCampos() }
         .dropDestination(for: URL.self) { urls, _ in
@@ -66,6 +61,7 @@ struct VistaRellenar: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Rellenar formularios")
+        .accionPrincipal("Guardar…", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: documento == nil || estado == .trabajando, accion: guardar)
     }
 
     private var resumen: String {

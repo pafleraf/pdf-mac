@@ -52,20 +52,14 @@ struct VistaLimpiar: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres limpiar") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if !hayQpdf {
                     Label(ErrorLimpieza.sinQpdf.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
-                Button("Guardar copia limpia", action: limpiar)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!sePuedeLimpiar || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -74,6 +68,7 @@ struct VistaLimpiar: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Limpiar datos ocultos")
+        .accionPrincipal("Guardar copia limpia", desactivada: !sePuedeLimpiar || estado == .trabajando, accion: limpiar)
     }
 
     private var datos: DatosOcultos? {

@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.17 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -35,6 +35,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.14: Editar marcadores.
 - 0.1.15: Extraer tablas.
 - 0.1.16: PDF a Word.
+- 0.1.17: diseño nuevo, con barra lateral e icono por capas.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -51,10 +52,10 @@ xcodebuild test -project PDFMac.xcodeproj -scheme PDFMac -destination 'platform=
 
 El `.xcodeproj` no se guarda en git: si se cambia `project.yml`, se vuelve a generar.
 
-Icono: la imagen original está en `diseno/icono-original.jpg`. En
-`PDFMac/Assets.xcassets/AppIcon.appiconset` va recortada a un cuadrado sin
-márgenes y con las esquinas rellenas de rojo, porque macOS le pone su propia
-forma redondeada; así sale del mismo tamaño que los iconos del sistema.
+Icono: la imagen original está en `diseno/icono-original.jpg`. La
+app usa `PDFMac/IconoApp.icon`, el mismo dibujo rehecho por capas (ver
+[Diseño nuevo](#diseño-nuevo-24-dic-2026-versión-0117)). Se edita con Icon
+Composer, que viene con Xcode.
 
 ## Estructura
 
@@ -1473,3 +1474,68 @@ mejora «PDF a Markdown», que tenía el mismo fallo.
   Ahora van también en cada tabla.
 
 Veinte pruebas nuevas.
+
+## Diseño nuevo (24-dic-2026, versión 0.1.17)
+
+Se han aplicado las guías de Apple para macOS 27: *Adopting Liquid Glass*, las
+páginas de barras de herramientas, barras laterales y materiales de las *Human
+Interface Guidelines*, y las sesiones 269 y 289 de la WWDC26. Lo que hace cada
+herramienta no cambia.
+
+### Decisiones
+
+- **Barra lateral en vez de la cápsula.** Es la pieza del sistema para esto y toma
+  sola el cristal, la selección y el color de acento. El título de la ventana es la
+  categoría elegida.
+- **Oculta dentro de una herramienta.** Ahí tampoco sale el botón de mostrarla: con
+  la ventana al mínimo, «Añadir texto» se recortaba por los lados. Al volver queda
+  como estaba.
+- **Buscador.** Mira nombre, descripción y categoría. Van primero las que tienen lo
+  buscado en el nombre.
+- **Botón principal arriba a la derecha**, uno por pantalla y destacado, con el
+  mismo atajo de antes (Return o ⌘S). Tiene prioridad para no acabar en el menú de
+  los que no caben. Lo pone `.accionPrincipal`.
+- **Abajo, solo lo que está pasando.** `BarraEstado` enseña el progreso o el
+  resultado, y sin nada que contar no ocupa sitio.
+- **Cristal donde flota algo.** Las tarjetas son contenido, así que llevan un relleno
+  normal.
+- **Idioma.** El proyecto declara el español como idioma: los textos que pone el
+  sistema, como los del panel de abrir, salían en inglés.
+
+### Icono
+
+Fondo, dos hojas de atrás, hoja con la esquina doblada y letras, cada cosa en un
+SVG sin sombras ni brillos: los pone el sistema. Las letras llevan el blanco fijado
+también para el modo oscuro, porque allí el sistema las teñía de rojo y no se leían.
+Las variantes se exportan sin abrir Icon Composer:
+
+```sh
+"/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool" \
+  PDFMac/IconoApp.icon --export-image --output-file icono.png \
+  --platform macOS --rendition Dark --width 512 --height 512 --scale 1
+```
+
+### Cómo se ha comprobado
+
+- Las 29 herramientas a 720 × 480, en claro y en oscuro, casi todas con un archivo
+  cargado. Para las fotos se usó una copia del proyecto que abría sola cada pantalla.
+- A mano: buscar y abrir con Return, numerar y poner la marca con Return, guardar
+  tablas con ⌘S, volver con «Atrás» y ocultar la barra.
+- Las capturas del README son nuevas y con documentos ficticios.
+- No se ha mirado con «Reducir transparencia» ni «Aumentar contraste», que son
+  ajustes de todo el Mac.
+
+### Errores encontrados al probar
+
+- En «Comprimir», con el panel de análisis abierto y la ventana al mínimo, los
+  ajustes personalizados se salían por los lados.
+- «Unir PDF» decía «1 archivos».
+- Una vez, con seis copias de la app comprimiendo a la vez, «Comprimir» volvió sola a
+  la pantalla principal. No se ha podido repetir y la causa no está confirmada. Se
+  sospecha de la lista de la barra lateral, así que ahora no puede cerrar una
+  herramienta mientras está oculta.
+- Un PDF hecho con LibreOffice llevaba mal su propio texto: se veía «12345678Z» y
+  dentro ponía «1234538Z». «Censurar» no lo detectó, y otro lector lee lo mismo. Por
+  eso hay que repasar siempre las páginas antes de guardar.
+
+Dos pruebas nuevas: el buscador y que existan todos los símbolos.

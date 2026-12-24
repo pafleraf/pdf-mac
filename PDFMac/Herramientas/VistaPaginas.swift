@@ -25,7 +25,6 @@ struct VistaPaginas: View {
     var body: some View {
         VStack(spacing: 0) {
             contenido
-            Divider()
             barraInferior
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -34,6 +33,8 @@ struct VistaPaginas: View {
         }
         .navigationTitle(modo == .rotar ? "Rotar páginas" : "Organizar páginas")
         .navigationSubtitle(origen?.lastPathComponent ?? "")
+        .accionPrincipal("Guardar como…", atajo: KeyboardShortcut("s"),
+                         desactivada: documento == nil || !hayCambios || estado == .trabajando, accion: guardar)
         .toolbar { barra }
         .onDeleteCommand {
             if modo == .organizar { borrarSeleccion() }
@@ -59,17 +60,13 @@ struct VistaPaginas: View {
     }
 
     private var barraInferior: some View {
-        HStack {
+        BarraEstado {
             AvisoTarea(estado: estado)
-            Spacer()
+        } acciones: {
             if documento != nil {
                 Text(textoSeleccion).foregroundStyle(.secondary)
             }
-            Button("Guardar como…", action: guardar)
-                .keyboardShortcut("s")
-                .disabled(documento == nil || !hayCambios || estado == .trabajando)
         }
-        .padding(12)
     }
 
     // MARK: Barra de herramientas

@@ -51,8 +51,7 @@ struct VistaOfficeAPDF: View {
                 }
                 .formStyle(.grouped)
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if !hayLibreOffice {
                     Label(ErrorOffice.faltaLibreOffice.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
@@ -63,15 +62,11 @@ struct VistaOfficeAPDF: View {
                 } else {
                     AvisoTarea(estado: estado)
                 }
-                Spacer()
+            } acciones: {
                 if estado == .trabajando {
                     Button("Cancelar") { tarea?.cancel() }
                 }
-                Button("Convertir a PDF", action: convertir)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(archivos.isEmpty || !hayLibreOffice || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -80,6 +75,7 @@ struct VistaOfficeAPDF: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Office a PDF")
+        .accionPrincipal("Convertir a PDF", desactivada: archivos.isEmpty || !hayLibreOffice || estado == .trabajando, accion: convertir)
     }
 
     private func anadir(_ urls: [URL]) {

@@ -47,24 +47,20 @@ struct VistaPDFAImagen: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres pasar a imágenes") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 AvisoTarea(estado: estado)
-                Spacer()
+            } acciones: {
                 if let cancelacion, estado == .trabajando {
                     Button("Cancelar") { cancelacion.cancelar() }
                 }
-                Button("Exportar imágenes", action: exportar)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(origen == nil || (try? numeros.get()) == nil || estado == .trabajando)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             abrir(soloPDF(urls).first)
             return true
         }
         .navigationTitle("PDF a imagen")
+        .accionPrincipal("Exportar imágenes", desactivada: origen == nil || (try? numeros.get()) == nil || estado == .trabajando, accion: exportar)
     }
 
     private var consejo: String {

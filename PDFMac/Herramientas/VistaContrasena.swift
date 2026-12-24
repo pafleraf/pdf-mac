@@ -33,20 +33,14 @@ struct VistaContrasena: View {
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres proteger o desproteger") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
-            Divider()
-            HStack {
+            BarraEstado {
                 if hayQpdf {
                     AvisoTarea(estado: estado)
                 } else {
                     Label(ErrorContrasena.sinQpdf.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
                 }
-                Spacer()
-                Button(estadoOrigen == .sinProteger ? "Proteger" : textoQuitar, action: ejecutar)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(!listo)
             }
-            .padding(12)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard estado != .trabajando else { return false }
@@ -55,6 +49,7 @@ struct VistaContrasena: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Proteger con contraseña")
+        .accionPrincipal(estadoOrigen == .sinProteger ? "Proteger" : textoQuitar, desactivada: !listo, accion: ejecutar)
     }
 
     // MARK: Formularios

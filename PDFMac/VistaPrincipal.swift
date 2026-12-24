@@ -2,92 +2,134 @@ import SwiftUI
 
 struct VistaPrincipal: View {
     @State private var estadoMotor = "Buscando Ghostscript…"
-
-    private let columnas = [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 16)]
-
     @State private var ruta: [Herramienta] = []
-    /// Categoría elegida en la barra; vacío es «Todos». Se recuerda entre aperturas.
+    @State private var busqueda = ""
+    @State private var columnas = NavigationSplitViewVisibility.all
+    /// Cómo estaba la barra lateral al entrar en una herramienta, para dejarla igual al volver.
+    @State private var columnasAntes: NavigationSplitViewVisibility?
+    /// Categoría elegida en la barra lateral; vacío es «Todos». Se recuerda entre aperturas.
     @AppStorage("categoriaElegida") private var elegida = ""
 
     private var categoria: Categoria? { Categoria(rawValue: elegida) }
+    private var buscando: Bool { !busqueda.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// La búsqueda mira en todas las categorías.
+    private var visibles: [Herramienta] { buscando ? Herramienta.buscar(busqueda) : Herramienta.lista(categoria) }
 
     var body: some View {
-        NavigationStack(path: $ruta) {
-            inicio
-                .navigationDestination(for: Herramienta.self) { herramienta in
-                    switch herramienta {
-                    case .comprimir: VistaComprimir()
-                    case .reparar: VistaReparar()
-                    case .unir: VistaUnir()
-                    case .dividir: VistaDividir()
-                    case .rotar: VistaPaginas(modo: .rotar)
-                    case .organizar: VistaPaginas(modo: .organizar)
-                    case .hojas: VistaHojas()
-                    case .pdfAImagen: VistaPDFAImagen()
-                    case .extraerImagenes: VistaExtraerImagenes()
-                    case .imagenAPDF: VistaImagenAPDF()
-                    case .officeAPDF: VistaOfficeAPDF()
-                    case .htmlAPDF: VistaHTMLAPDF()
-                    case .pdfAMarkdown: VistaPDFAMarkdown()
-                    case .tablas: VistaTablas()
-                    case .pdfAWord: VistaPDFAWord()
-                    case .censurar: VistaCensurar()
-                    case .limpiar: VistaLimpiar()
-                    case .ocr: VistaOCR()
-                    case .marcaDeAgua: VistaMarcaDeAgua()
-                    case .numerar: VistaNumerar()
-                    case .recortar: VistaRecortar()
-                    case .tamano: VistaTamano()
-                    case .marcadores: VistaMarcadores()
-                    case .rellenar: VistaRellenar()
-                    case .anadirTexto: VistaAnadir()
-                    case .proteger: VistaContrasena()
-                    case .pdfA: VistaPDFA()
-                    case .comparar: VistaComparar()
-                    case .firmar: VistaFirmar()
-                    }
-                }
-        }
-        .frame(minWidth: 720, minHeight: 480)
-    }
-
-    private var inicio: some View {
-        VStack(spacing: 0) {
-            // Fuera del desplazamiento: se queda fija arriba y centrada en la
-            // ventana, aparezca o no la barra de desplazamiento.
-            BarraCategorias(elegida: $elegida)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 16)
-                .padding(.bottom, 4)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Herramientas PDF")
-                        .font(.largeTitle.bold())
-                    LazyVGrid(columns: columnas, spacing: 16) {
-                        ForEach(Herramienta.lista(categoria)) { herramienta in
-                            Button { ruta.append(herramienta) } label: {
-                                TarjetaHerramienta(herramienta: herramienta)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!herramienta.disponible)
+        NavigationSplitView(columnVisibility: $columnas) {
+            barraLateral
+                .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
+                // Con ella abierta, algunas herramientas no caben en una ventana estrecha. Se sale con «Atrás».
+                .toolbar(removing: ruta.isEmpty ? nil : .sidebarToggle)
+        } detail: {
+            NavigationStack(path: $ruta) {
+                inicio
+                    .navigationDestination(for: Herramienta.self) { herramienta in
+                        switch herramienta {
+                        case .comprimir: VistaComprimir()
+                        case .reparar: VistaReparar()
+                        case .unir: VistaUnir()
+                        case .dividir: VistaDividir()
+                        case .rotar: VistaPaginas(modo: .rotar)
+                        case .organizar: VistaPaginas(modo: .organizar)
+                        case .hojas: VistaHojas()
+                        case .pdfAImagen: VistaPDFAImagen()
+                        case .extraerImagenes: VistaExtraerImagenes()
+                        case .imagenAPDF: VistaImagenAPDF()
+                        case .officeAPDF: VistaOfficeAPDF()
+                        case .htmlAPDF: VistaHTMLAPDF()
+                        case .pdfAMarkdown: VistaPDFAMarkdown()
+                        case .tablas: VistaTablas()
+                        case .pdfAWord: VistaPDFAWord()
+                        case .censurar: VistaCensurar()
+                        case .limpiar: VistaLimpiar()
+                        case .ocr: VistaOCR()
+                        case .marcaDeAgua: VistaMarcaDeAgua()
+                        case .numerar: VistaNumerar()
+                        case .recortar: VistaRecortar()
+                        case .tamano: VistaTamano()
+                        case .marcadores: VistaMarcadores()
+                        case .rellenar: VistaRellenar()
+                        case .anadirTexto: VistaAnadir()
+                        case .proteger: VistaContrasena()
+                        case .pdfA: VistaPDFA()
+                        case .comparar: VistaComparar()
+                        case .firmar: VistaFirmar()
                         }
                     }
-                }
-                .padding(24)
             }
-            Divider()
-            HStack {
-                Text(estadoMotor)
-                Spacer()
+        }
+        .frame(minWidth: 720, minHeight: 480)
+        .onChange(of: ruta.isEmpty) { _, enInicio in
+            // Dentro de una herramienta el sitio es para el PDF.
+            withAnimation {
+                if enInicio {
+                    columnas = columnasAntes ?? columnas
+                    columnasAntes = nil
+                } else {
+                    columnasAntes = columnas
+                    columnas = .detailOnly
+                }
+            }
+        }
+        .task { await comprobarMotor() }
+    }
+
+    // MARK: Barra lateral
+
+    private var barraLateral: some View {
+        // Buscando no hay ninguna marcada, y así un clic en cualquiera lleva a ella.
+        List(selection: Binding<String?> { buscando ? nil : elegida } set: { nueva in
+            // Con la barra oculta (dentro de una herramienta) el cambio no viene de un clic: no se sale de ella.
+            guard let nueva, ruta.isEmpty || columnas != .detailOnly else { return }
+            elegida = nueva
+            busqueda = ""
+            ruta = []
+        }) {
+            Label("Todos", systemImage: "tray.full").tag("")
+            Section("Categorías") {
+                ForEach(Categoria.allCases) { Label($0.nombre, systemImage: $0.simbolo).tag($0.rawValue) }
+            }
+        }
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(InfoApp.textoVersion)
+                Text(estadoMotor)
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.vertical, 12)
         }
-        .navigationTitle("PDF Mac")
-        .task { await comprobarMotor() }
+    }
+
+    // MARK: Herramientas
+
+    private var inicio: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 280), spacing: 16)], spacing: 16) {
+                ForEach(visibles) { herramienta in
+                    Button { ruta.append(herramienta) } label: {
+                        TarjetaHerramienta(herramienta: herramienta)
+                    }
+                    .buttonStyle(EstiloTarjeta())
+                    .disabled(!herramienta.disponible)
+                }
+            }
+            .padding(20)
+        }
+        .overlay {
+            if visibles.isEmpty { ContentUnavailableView.search(text: busqueda) }
+        }
+        .navigationTitle(buscando ? "Resultados" : categoria?.nombre ?? "Todos")
+        .navigationSubtitle(visibles.count == 1 ? "1 herramienta" : "\(visibles.count) herramientas")
+        .searchable(text: $busqueda, prompt: "Buscar herramienta")
+        // Return abre la primera.
+        .onSubmit(of: .search) {
+            if buscando, let primera = visibles.first { ruta.append(primera) }
+        }
     }
 
     private func comprobarMotor() async {
@@ -112,63 +154,17 @@ enum InfoApp {
     static var textoVersion: String { "Versión \(version) · en desarrollo" }
 }
 
-/// Barra de categorías arriba en el centro: una cápsula con las opciones y la
-/// elegida resaltada en otra cápsula que se desliza al cambiar.
-private struct BarraCategorias: View {
-    @Binding var elegida: String
-    @Namespace private var espacio
-
-    private var opciones: [(clave: String, nombre: String)] {
-        [("", "Todos")] + Categoria.allCases.map { ($0.rawValue, $0.nombre) }
-    }
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(opciones, id: \.clave) { opcion in
-                let activa = opcion.clave == elegida
-                Button {
-                    withAnimation(.snappy(duration: 0.25)) { elegida = opcion.clave }
-                } label: {
-                    // El ancho es siempre el de la negrita: así la barra no se
-                    // mueve al cambiar de opción.
-                    Text(opcion.nombre)
-                        .font(.body.weight(.semibold))
-                        .hidden()
-                        .overlay {
-                            Text(opcion.nombre)
-                                .font(.body.weight(activa ? .semibold : .medium))
-                                .foregroundStyle(activa ? Color.black : Color.white.opacity(0.9))
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 7)
-                        .background {
-                            if activa {
-                                Capsule()
-                                    .fill(Color.white.opacity(0.88))
-                                    .matchedGeometryEffect(id: "elegida", in: espacio)
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(activa ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .background(Color(white: 0.16).opacity(0.92), in: Capsule())
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
-        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-    }
-}
-
 private struct TarjetaHerramienta: View {
     let herramienta: Herramienta
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             Image(systemName: herramienta.simbolo)
                 .font(.title)
                 .foregroundStyle(.tint)
+                // Los símbolos no miden lo mismo: así los nombres quedan a la misma altura.
+                .frame(height: 30, alignment: .leading)
+                .accessibilityHidden(true)
             Text(herramienta.nombre)
                 .font(.headline)
             Text(herramienta.descripcion)
@@ -176,19 +172,28 @@ private struct TarjetaHerramienta: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            if !herramienta.disponible {
-                Text("Fase \(herramienta.fase)")
-                    .font(.caption)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
-            }
         }
-        .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
         .padding(16)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
-        .contentShape(RoundedRectangle(cornerRadius: 12))
-        .opacity(herramienta.disponible ? 1 : 0.6)
+    }
+}
+
+/// Fondo de las tarjetas. Van en la capa del contenido, así que no llevan cristal.
+private struct EstiloTarjeta: ButtonStyle {
+    @State private var encima = false
+    @Environment(\.isEnabled) private var activa
+
+    private let forma = RoundedRectangle(cornerRadius: 16)
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(.quaternary.opacity(configuration.isPressed ? 1 : encima ? 0.75 : 0.4), in: forma)
+            .contentShape(forma)
+            .contentShape(.focusEffect, forma)
+            .opacity(activa ? 1 : 0.6)
+            .onHover { encima = $0 }
+            .animation(.easeOut(duration: 0.12), value: encima)
     }
 }
 

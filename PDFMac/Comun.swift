@@ -128,6 +128,62 @@ struct AvisoTarea: View {
     }
 }
 
+/// Franja inferior de cada herramienta: el progreso o el resultado a la
+/// izquierda y, a la derecha, lo que se puede hacer con él. Sin nada que
+/// contar no ocupa sitio.
+struct BarraEstado<Informacion: View, Acciones: View>: View {
+    @ViewBuilder let informacion: Informacion
+    @ViewBuilder let acciones: Acciones
+
+    init(@ViewBuilder informacion: () -> Informacion, @ViewBuilder acciones: () -> Acciones) {
+        self.informacion = informacion()
+        self.acciones = acciones()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Group(subviews: informacion) { textos in
+                Group(subviews: acciones) { botones in
+                    if !(textos.isEmpty && botones.isEmpty) {
+                        Divider()
+                        HStack {
+                            textos
+                            Spacer(minLength: 12)
+                            botones
+                        }
+                        .padding(12)
+                    }
+                }
+            }
+        }
+    }
+}
+
+extension BarraEstado where Acciones == EmptyView {
+    init(@ViewBuilder informacion: () -> Informacion) {
+        self.init(informacion: informacion) { EmptyView() }
+    }
+}
+
+extension View {
+    /// La acción de la herramienta: arriba a la derecha y destacada, siempre a
+    /// la vista aunque la ventana sea estrecha. Va antes del `.toolbar` de la
+    /// herramienta: los iconos que se añaden después quedan a su izquierda.
+    func accionPrincipal(_ titulo: String, atajo: KeyboardShortcut = .defaultAction, desactivada: Bool,
+                         accion: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                Button(titulo, action: accion)
+                    .buttonStyle(.glassProminent)
+                    .keyboardShortcut(atajo)
+                    .disabled(desactivada)
+            }
+            .visibilityPriority(.high)
+        }
+    }
+}
+
 /// Zona vacía donde soltar archivos o pulsar para elegirlos.
 struct ZonaSoltar: View {
     let texto: String
@@ -137,21 +193,39 @@ struct ZonaSoltar: View {
         Button(action: elegir) {
             VStack(spacing: 12) {
                 Image(systemName: "doc.badge.plus")
-                    .font(.system(size: 44))
+                    .font(.system(size: 44, weight: .light))
                     .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
                 Text(texto).font(.title3)
-                Text("o arrástralos aquí").foregroundStyle(.secondary)
+                Text("Pulsa para elegir o arrastra aquí").foregroundStyle(.secondary)
             }
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .background(
-            RoundedRectangle(cornerRadius: 16)
-                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
-                .foregroundStyle(.quaternary)
-        )
-        .padding(24)
+        .buttonStyle(EstiloZona())
+        .padding(20)
+    }
+}
+
+/// Borde discontinuo con las esquinas de la ventana; se tiñe al pasar el ratón.
+private struct EstiloZona: ButtonStyle {
+    @State private var encima = false
+    @Environment(\.isEnabled) private var activa
+
+    private let forma = ConcentricRectangle(corners: .concentric(minimum: 16), isUniform: true)
+
+    func makeBody(configuration: Configuration) -> some View {
+        let resaltada = activa && (encima || configuration.isPressed)
+        configuration.label
+            .background(resaltada ? AnyShapeStyle(.tint.opacity(configuration.isPressed ? 0.12 : 0.06)) : AnyShapeStyle(.clear), in: forma)
+            .overlay {
+                forma.stroke(resaltada ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary),
+                             style: StrokeStyle(lineWidth: 1.5, dash: [7, 6]))
+            }
+            .contentShape(forma)
+            .opacity(activa ? 1 : 0.6)
+            .onHover { encima = $0 }
+            .animation(.easeOut(duration: 0.15), value: resaltada)
     }
 }
 
