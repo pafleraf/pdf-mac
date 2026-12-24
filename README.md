@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veintisiete herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veintiocho herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.14, en desarrollo. Es un proyecto personal; funciona y
-> tiene 230 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.15, en desarrollo. Es un proyecto personal; funciona y
+> tiene 247 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -50,6 +50,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | | Office a PDF | Convierte Word, Excel, PowerPoint y OpenDocument | LibreOffice |
 | | HTML a PDF | Guarda una página web o un archivo HTML como PDF | Ninguno (WebKit) |
 | | PDF a Markdown | Texto limpio en `.md` con títulos, tablas, listas y enlaces, listo para pegar en un LLM | Vision, PDFKit |
+| | Extraer tablas | Pasa las tablas del PDF a Excel o CSV, también las escaneadas | Vision, PDFKit |
 | | Convertir a PDF/A | Formato de archivo para guardar a largo plazo (PDF/A-2b) | Ghostscript, qpdf, veraPDF |
 | Seguridad PDF | Proteger con contraseña | Pone o quita la contraseña y los límites de impresión y copia | qpdf (AES-256) |
 | | Firmar | Dibujas tu firma una vez y la colocas en la página que quieras | PDFKit |
@@ -114,8 +115,8 @@ Programas externos, según las herramientas que quieras usar:
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
-Unir, dividir, rotar, organizar, OCR, PDF ↔ imagen, PDF a Markdown, marca de
-agua, numeración y firma solo usan frameworks de macOS: funcionan sin instalar nada.
+Unir, dividir, rotar, organizar, OCR, PDF ↔ imagen, PDF a Markdown,
+extraer tablas, marca de agua, numeración y firma solo usan frameworks de macOS: funcionan sin instalar nada.
 Si falta un programa, la app avisa con el comando para instalarlo. Sin
 veraPDF, PDF/A convierte igualmente pero marca el resultado como «sin validar».
 
@@ -340,9 +341,47 @@ Con eso:
   final de línea se recomponen.
 - Se quitan los encabezados y pies que se repiten en al menos la mitad de las
   páginas, como «Página 3 de 12». Se puede desactivar.
+- Las páginas con el texto tumbado o boca abajo se enderezan antes de leerlas.
 
 No incluye imágenes. Va a unos 0,4 s por página, aunque a veces, al empezar,
 el sistema tarda casi un minuto en preparar el análisis.
+
+### Extraer tablas
+
+Busca las tablas de todo el PDF y las pasa a Excel (`.xlsx`) o a CSV. A la
+izquierda está la lista, con una casilla para elegir cuáles se guardan. A la
+derecha, la página con la tabla marcada y sus celdas, que se pueden corregir
+antes de guardar.
+
+![Extraer tablas con un inventario ficticio escaneado y las celdas dudosas en naranja](docs/capturas/tablas.jpg)
+
+- **Tablas partidas.** Si una tabla sigue en la página siguiente con las mismas
+  columnas, las dos partes se unen y se quita la cabecera repetida. Se puede
+  desactivar.
+- **Números y fechas.** `1.234,56`, `12 %` o `35 €` se guardan como números, con
+  el mismo aspecto. Los teléfonos, los números muy largos y los códigos con
+  ceros delante (`00123`) se quedan como texto. Una fecha clara
+  (`24/12/2026`) se convierte. En las que podrían leerse de dos formas
+  (`03/04/2026`) decide el resto de la columna; si no lo aclara, siguen como
+  texto y se avisa.
+- **Cifras dudosas.** `1.234` puede ser mil doscientos treinta y cuatro o uno
+  con tres decimales. Se decide con el resto de la columna. Si nada lo aclara,
+  se avisa de cómo se va a guardar y se puede cambiar en «Decimales».
+- **Escaneos.** El texto se reconoce con Vision. Las celdas que se quedaron en
+  blanco pero tienen tinta se leen otra vez ampliadas y salen en naranja, para
+  revisarlas. Hay que repasar las cifras de todas formas.
+- **Páginas tumbadas.** Se enderezan solas para leerlas y para enseñarlas. El
+  PDF original no cambia.
+
+El Excel puede llevar una hoja por tabla o todas en una, con la cabecera en
+negrita y fija al bajar cuando hay una hoja por tabla. Se guarda como
+`informe-tablas.xlsx` junto al original, y antes se vuelve a leer y se compara
+celda a celda. Lo que empieza por `=` se guarda como texto, no como fórmula.
+
+El CSV es un archivo por tabla (`informe-tabla-1.csv`), pensado para un Excel en
+español: punto y coma entre celdas, coma en los decimales y UTF-8. Un texto que
+Excel tomaría por una fórmula lleva un apóstrofo delante. Al abrir un CSV, Excel
+quita los ceros de códigos como `00123`: para conservarlos, mejor el `.xlsx`.
 
 ### Convertir a PDF/A
 
@@ -650,6 +689,10 @@ pdf-mac/
 │   ├── ExtractorImagenes.swift Sacar las imágenes que lleva el PDF
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
 │   ├── ConversorMarkdown.swift PDF a Markdown con Vision y el texto del PDF
+│   ├── RescateCeldas.swift     Releer las celdas que Vision deja en blanco
+│   ├── ExtractorTablas.swift   Encontrar y unir tablas; números y fechas
+│   ├── LibroExcel.swift        Escribir y volver a leer archivos .xlsx
+│   ├── GuardarTablas.swift     Guardar las tablas en Excel o CSV
 │   ├── Censura.swift           Censurar: buscar, detectar, tapar y comprobar
 │   ├── Limpieza.swift          Leer y quitar los datos ocultos con qpdf
 │   ├── ConversorHTML.swift     HTML a PDF con WebKit
@@ -680,7 +723,7 @@ pdf-mac/
 
 ## Pruebas
 
-230 pruebas en 31 grupos, con Swift Testing. Antes de la primera vez hay que
+247 pruebas en 32 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -744,6 +787,9 @@ derecha de la ventana principal.
   cancelar, un programa externo que no responde se corta a la fuerza.
 - **0.1.13** (23-dic-2026): Cambiar tamaño de página, en «Editar PDF».
 - **0.1.14** (24-dic-2026): Editar marcadores, en «Editar PDF».
+- **0.1.15** (24-dic-2026): Extraer tablas, en «Convertir PDF». «PDF a Markdown»
+  recupera cifras sueltas que antes perdía en las tablas escaneadas y endereza
+  las páginas tumbadas.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -761,6 +807,14 @@ derecha de la ventana principal.
 - **PDF a Markdown** omite las imágenes y deja las listas anidadas en un solo
   nivel. En los escaneos, los títulos son aproximados y Vision puede perder
   textos muy cortos dentro de una tabla, como «T1» pegado al borde de una celda.
+- **Extraer tablas** depende de que Vision reconozca la tabla. Las que tienen
+  líneas salen bien. Las que solo tienen líneas entre filas o una cabecera
+  subrayada suelen salir, pero dos seguidas pueden acabar juntas. Las que no
+  tienen ninguna línea a menudo no se encuentran. El texto de una celda
+  combinada va a la primera casilla y el resto queda vacío. En un escaneo puede
+  haber letras o cifras mal leídas sin marcar. El resultado se ha abierto con
+  LibreOffice, openpyxl y la Vista rápida, pero no con Microsoft Excel. Las
+  correcciones sin guardar se pierden al volver a la pantalla de herramientas.
 - **Censurar PDF** solo busca en el texto de la página. Un nombre dentro de una
   foto o un dibujo de una página que sí tiene texto no se encuentra: hay que
   taparlo a mano. En los escaneos, Vision puede leer mal un dato (en la prueba,

@@ -191,7 +191,8 @@ enum Marcadores {
     /// Un borrador del índice con los títulos del documento, detectados como en
     /// «PDF a Markdown». Cada marcador lleva a la altura de su título.
     static func proponer(_ url: URL, progreso: @Sendable (_ hechas: Int, _ total: Int) -> Void = { _, _ in }) async throws -> [Marcador] {
-        var (paginas, _) = try await ConversorMarkdown.leerPaginas(url, progreso: progreso)
+        // Sin enderezar: el destino de cada marcador va en la página tal como se ve.
+        var (paginas, _, _) = try await ConversorMarkdown.leerPaginas(url, enderezar: false, progreso: progreso)
         Escritor.quitarRepetidos(&paginas)
         Escritor.asignarEncabezados(&paginas)
         let marcadores = borrador(paginas)

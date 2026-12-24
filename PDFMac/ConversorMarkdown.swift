@@ -55,6 +55,26 @@ struct BloqueMD: Sendable, Equatable {
     /// El texto sale del reconocimiento (página escaneada): el tamaño es una
     /// estimación por la altura de las líneas.
     var reconocido = false
+    /// En las tablas, las celdas sin formato de Markdown y con su sitio.
+    var tabla: TablaMD?
+}
+
+struct CeldaMD: Hashable, Sendable {
+    var fila: Int
+    var columna: Int
+}
+
+/// Una tabla de una página, con el texto de sus celdas tal cual.
+struct TablaMD: Sendable, Equatable {
+    var celdas: [[String]]
+    /// Límites entre columnas (x) y entre filas (y), normalizados como `BloqueMD.marco`.
+    var cortesX: [CGFloat] = []
+    var cortesY: [CGFloat] = []
+    /// Celdas de un escaneo con algo escrito que no se ha podido leer, o que se
+    /// ha leído en un segundo intento.
+    var dudosas: Set<CeldaMD> = []
+    /// Casillas vacías porque las cubre una celda combinada.
+    var combinadas: Set<CeldaMD> = []
 }
 
 /// Convierte un PDF en Markdown. Vision (`RecognizeDocumentsRequest`) da la
@@ -69,7 +89,7 @@ enum ConversorMarkdown {
         _ origen: URL, quitarRepetidos: Bool = true,
         progreso: @Sendable (_ hechas: Int, _ total: Int) -> Void = { _, _ in }
     ) async throws -> ResultadoMarkdown {
-        var (paginas, reconocidas) = try await leerPaginas(origen, progreso: progreso)
+        var (paginas, reconocidas, _) = try await leerPaginas(origen, progreso: progreso)
         var quitados = 0
         if quitarRepetidos { quitados = Escritor.quitarRepetidos(&paginas) }
         let markdown = Escritor.markdown(paginas)
@@ -78,20 +98,34 @@ enum ConversorMarkdown {
     }
 
     /// Los bloques de cada página, en orden de lectura, y cuántas eran escaneos.
+    /// Con `enderezar`, las páginas con el texto tumbado se analizan derechas:
+    /// los marcos van en la página girada los grados que dice `giros`.
     static func leerPaginas(
-        _ origen: URL, progreso: @Sendable (_ hechas: Int, _ total: Int) -> Void = { _, _ in }
-    ) async throws -> (paginas: [[BloqueMD]], reconocidas: Int) {
+        _ origen: URL, enderezar: Bool = true, progreso: @Sendable (_ hechas: Int, _ total: Int) -> Void = { _, _ in }
+    ) async throws -> (paginas: [[BloqueMD]], reconocidas: Int, giros: [Int]) {
         let documento = try OperacionesPDF.abrir(origen)
         let total = documento.pageCount
         var paginas: [[BloqueMD]] = []
         var reconocidas = 0
+        var giros = [Int](repeating: 0, count: total)
         for indice in 0..<total {
             try Task.checkCancellation()
             guard let pagina = documento.page(at: indice) else { paginas.append([]); continue }
-            let capa = CapaTexto(pagina)
+            var capa = CapaTexto(pagina)
             if capa == nil { reconocidas += 1 }
-            let imagen = try imagenParaAnalizar(pagina, numero: indice + 1, ppp: pppAnalisis)
-            let observaciones = try await analizar(imagen)
+            if enderezar, let leida = capa, case let giro = Postura.giro(leida), giro != 0 {
+                giros[indice] = giro
+                pagina.rotation += giro
+                capa = CapaTexto(pagina)
+            }
+            var imagen = try imagenParaAnalizar(pagina, numero: indice + 1, ppp: pppAnalisis)
+            var observaciones = try await analizar(imagen)
+            if enderezar, capa == nil, case let giro = Postura.giro(observaciones, imagen: imagen), giro != 0 {
+                giros[indice] = giro
+                pagina.rotation += giro
+                imagen = try imagenParaAnalizar(pagina, numero: indice + 1, ppp: pppAnalisis)
+                observaciones = try await analizar(imagen)
+            }
             // En un escaneo con tablas, Vision a veces pierde los textos cortos de
             // las celdas («T1»): una pasada de reconocimiento de texto normal da
             // cada palabra con su posición para rellenar la rejilla.
@@ -99,11 +133,13 @@ enum ConversorMarkdown {
             if capa == nil, observaciones.contains(where: { !$0.document.tables.isEmpty }) {
                 palabras = try await palabrasReconocidas(imagen)
             }
-            paginas.append(Montador.bloques(observaciones, capa: capa, palabras: palabras,
-                                            alturaPagina: capa?.tamano.height ?? altoEnPuntos(pagina)))
+            var bloques = Montador.bloques(observaciones, capa: capa, palabras: palabras,
+                                           alturaPagina: capa?.tamano.height ?? altoEnPuntos(pagina))
+            if capa == nil { try await Rescate.completar(&bloques, imagen: imagen) }
+            paginas.append(bloques)
             progreso(indice + 1, total)
         }
-        return (paginas, reconocidas)
+        return (paginas, reconocidas, giros)
     }
 
     /// Guarda el Markdown junto al original (`informe.md`, o `informe (2).md` si ya existe).
@@ -155,7 +191,7 @@ enum ConversorMarkdown {
                 let centro = CGPoint(x: caja.origin.x + caja.width / 2, y: caja.origin.y + caja.height / 2)
                 for letra in texto[comienzo..<fin] + " " {
                     caracteres.append(CaracterMD(letra: letra, indice: caracteres.count, centro: centro, tamano: 0,
-                                                 negrita: false, cursiva: false, enlace: nil))
+                                                 negrita: false, cursiva: false, enlace: nil, extremos: caja.origin.x...(caja.origin.x + caja.width)))
                 }
                 inicio = fin
             }
@@ -180,6 +216,49 @@ enum ConversorMarkdown {
     }
 }
 
+// MARK: - Páginas tumbadas
+
+/// Hacia dónde se lee el texto de una página y cuánto hay que girarla, en el
+/// sentido de las agujas del reloj, para que quede derecha.
+enum Postura {
+    static func giro(_ capa: CapaTexto) -> Int {
+        var votos: [Int: Int] = [:]
+        // Solo letras latinas y cifras: el árabe y el hebreo van al revés.
+        func vale(_ c: CaracterMD) -> Bool { c.extremos != nil && c.letra.unicodeScalars.allSatisfy { $0.value < 0x250 && $0.properties.isAlphabetic || (48...57).contains($0.value) } }
+        for (a, b) in zip(capa.caracteres, capa.caracteres.dropFirst()) where vale(a) && vale(b) {
+            let dx = (b.centro.x - a.centro.x) * capa.tamano.width, dy = (b.centro.y - a.centro.y) * capa.tamano.height
+            guard hypot(dx, dy) < 3 * max(a.tamano, 4) else { continue }
+            if let g = giro(dx, dy) { votos[g, default: 0] += 1 }
+        }
+        return ganador(votos)
+    }
+
+    /// En un escaneo, por la inclinación de las líneas que ha leído Vision.
+    static func giro(_ observaciones: [DocumentObservation], imagen: CGImage) -> Int {
+        var votos: [Int: Int] = [:]
+        for linea in observaciones.flatMap(\.document.text.lines) {
+            let dx = (linea.topRight.x - linea.topLeft.x) * CGFloat(imagen.width), dy = (linea.topRight.y - linea.topLeft.y) * CGFloat(imagen.height)
+            let letras = linea.topCandidates(1).first?.string.count ?? 0
+            if letras > 2, let g = giro(dx, dy) { votos[g, default: 0] += letras }
+        }
+        return ganador(votos)
+    }
+
+    /// Con el origen abajo. `nil` si no va claramente en una dirección.
+    static func giro(_ dx: CGFloat, _ dy: CGFloat) -> Int? {
+        if abs(dx) > 2 * abs(dy) { return dx > 0 ? 0 : 180 }
+        if abs(dy) > 2 * abs(dx) { return dy > 0 ? 90 : 270 }
+        return nil
+    }
+
+    /// Hace falta una mayoría clara: un sello o un margen en vertical no la tumban.
+    private static func ganador(_ votos: [Int: Int]) -> Int {
+        let total = votos.values.reduce(0, +)
+        guard let mas = votos.max(by: { $0.value < $1.value }), mas.value >= 10, mas.value * 4 >= total * 3 else { return 0 }
+        return mas.key
+    }
+}
+
 // MARK: - Texto del PDF
 
 /// Un carácter del texto seleccionable de la página, con su estilo y su posición.
@@ -192,6 +271,8 @@ struct CaracterMD: Sendable, Equatable {
     var negrita: Bool
     var cursiva: Bool
     var enlace: URL?
+    /// Lo que ocupa a lo ancho: el carácter, o su palabra si viene de Vision.
+    var extremos: ClosedRange<CGFloat>?
 }
 
 /// El texto seleccionable de una página, carácter a carácter, para tomar el de
@@ -238,10 +319,11 @@ struct CapaTexto: Sendable {
             // carácter por línea; la selección del rango sí casa con el texto.
             let esSalto = letra.isNewline
             let caja = esSalto ? .zero : (pagina.selection(for: rango)?.bounds(for: pagina) ?? .zero)
-            var centro = ultimo
+            var centro = ultimo, extremos: ClosedRange<CGFloat>?
             if caja.width > 0 || caja.height > 0 {
                 let r = caja.applying(transformacion).standardized
                 centro = normalizado(CGPoint(x: r.midX, y: r.midY))
+                extremos = normalizado(CGPoint(x: r.minX, y: r.midY)).x...normalizado(CGPoint(x: r.maxX, y: r.midY)).x
             }
             var tamanoLetra = ultimoTamano, negrita = false, cursiva = false
             if let atributos, i < atributos.length, let fuente = atributos.attribute(.font, at: i, effectiveRange: nil) as? NSFont {
@@ -253,7 +335,7 @@ struct CapaTexto: Sendable {
             }
             let enlace = enlaces.first { $0.0.contains(centro) }?.1
             lista.append(CaracterMD(letra: letra, indice: i, centro: centro, tamano: tamanoLetra,
-                                    negrita: negrita, cursiva: cursiva, enlace: enlace))
+                                    negrita: negrita, cursiva: cursiva, enlace: enlace, extremos: extremos))
             ultimo = centro
             ultimoTamano = tamanoLetra
             i = NSMaxRange(rango)
@@ -384,23 +466,30 @@ enum Montador {
         let columnas = (celdas.map(\.columnRange.upperBound).max() ?? -1) + 1
         let m = marco(tabla.boundingRegion)
         guard filas > 0, columnas > 0 else { return BloqueMD(tipo: .tabla([]), marco: m) }
-        var rejilla = Array(repeating: Array(repeating: "", count: columnas), count: filas)
+        var leida = TablaMD(celdas: Array(repeating: Array(repeating: "", count: columnas), count: filas))
+        var reconocida = capa == nil
         if let capa, let desdeCapa = Tablas.desdeCapa(celdas: celdas, filas: filas, columnas: columnas, marco: m, capa: capa) {
-            rejilla = desdeCapa
+            leida = desdeCapa
         } else if capa == nil, let palabras = palabras ?? Tablas.palabras(celdas),
                   let desdeVision = Tablas.desdeCapa(celdas: celdas, filas: filas, columnas: columnas, marco: m, capa: palabras) {
             // En un escaneo Vision a veces junta la cabecera en una celda: con
             // la posición de cada palabra, cada una va a su columna.
-            rejilla = desdeVision
+            leida = desdeVision
         } else {
+            reconocida = true
             for celda in celdas {
                 let texto = celda.content.text.transcript
-                rejilla[celda.rowRange.lowerBound][celda.columnRange.lowerBound] =
-                    Texto.celda(Texto.unirLineas(Texto.caracteres(texto)))
+                leida.celdas[celda.rowRange.lowerBound][celda.columnRange.lowerBound] =
+                    Texto.plano(Texto.unirLineas(Texto.caracteres(texto)))
             }
         }
+        return bloque(leida, marco: m, reconocida: reconocida)
+    }
+
+    static func bloque(_ tabla: TablaMD, marco: CGRect, reconocida: Bool) -> BloqueMD {
+        let rejilla = tabla.celdas.map { $0.map(Texto.celda) }
         let plano = rejilla.flatMap { $0 }.joined(separator: " ")
-        return BloqueMD(tipo: .tabla(rejilla), texto: plano, plano: plano, marco: m)
+        return BloqueMD(tipo: .tabla(rejilla), texto: plano, plano: plano, marco: marco, reconocido: reconocida, tabla: tabla)
     }
 }
 
@@ -456,7 +545,7 @@ enum Tablas {
     }
 
     static func desdeCapa(celdas: [DocumentObservation.Container.Table.Cell], filas: Int, columnas: Int,
-                          marco: CGRect, capa: CapaTexto) -> [[String]]? {
+                          marco: CGRect, capa: CapaTexto) -> TablaMD? {
         let simples = celdas.map { Celda(filas: $0.rowRange, columnas: $0.columnRange, marco: Montador.marco($0.content.boundingRegion)) }
         return repartir(simples, filas: filas, columnas: columnas, marco: marco, capa: capa)
     }
@@ -474,14 +563,14 @@ enum Tablas {
                 let centro = CGPoint(x: caja.origin.x + caja.width / 2, y: caja.origin.y + caja.height / 2)
                 for letra in cadena + " " {
                     caracteres.append(CaracterMD(letra: letra, indice: caracteres.count, centro: centro, tamano: 0,
-                                                 negrita: false, cursiva: false, enlace: nil))
+                                                 negrita: false, cursiva: false, enlace: nil, extremos: caja.origin.x...(caja.origin.x + caja.width)))
                 }
             }
         }
         return caracteres.isEmpty ? nil : CapaTexto(caracteres: caracteres)
     }
 
-    static func repartir(_ celdas: [Celda], filas: Int, columnas: Int, marco: CGRect, capa: CapaTexto) -> [[String]]? {
+    static func repartir(_ celdas: [Celda], filas: Int, columnas: Int, marco: CGRect, capa: CapaTexto) -> TablaMD? {
         // Límites de cada columna (x) y fila (y) con las celdas que ocupan solo una.
         var izquierda = [CGFloat?](repeating: nil, count: columnas), derecha = izquierda
         var arriba = [CGFloat?](repeating: nil, count: filas), abajo = arriba
@@ -507,14 +596,100 @@ enum Tablas {
         for c in capa.dentro(de: marco) where c.letra != "\n" {
             let columna = cortesX.firstIndex { c.centro.x < $0 } ?? (columnas - 1)
             let fila = cortesY.firstIndex { c.centro.y > $0 } ?? (filas - 1)
-            if let ultimo = porCelda[fila][columna].last, c.indice != ultimo.indice + 1, ultimo.letra != " " {
-                porCelda[fila][columna].append(CaracterMD(letra: " ", indice: c.indice, centro: c.centro, tamano: c.tamano,
-                                                          negrita: false, cursiva: false, enlace: nil))
-            }
             porCelda[fila][columna].append(c)
         }
-        let rejilla = porCelda.map { fila in fila.map { Texto.celda($0) } }
-        return rejilla.flatMap { $0 }.contains { !$0.isEmpty } ? rejilla : nil
+        var combinadas: Set<CeldaMD> = []
+        juntarPalabrasPartidas(&porCelda, combinadas: &combinadas)
+        for celda in celdas { juntar(celda, en: &porCelda, combinadas: &combinadas) }
+        let rejilla = porCelda.map { fila in fila.map(texto) }
+        guard rejilla.contains(where: { $0.contains { !$0.isEmpty } }) else { return nil }
+        return TablaMD(celdas: rejilla, cortesX: cortesX, cortesY: cortesY, combinadas: combinadas)
+    }
+
+    /// Una celda combinada va entera en su primera casilla. Vision también da
+    /// como combinadas cabeceras que no lo son, así que solo se juntan los trozos
+    /// que van seguidos, sin un hueco de columna entre ellos.
+    private static func juntar(_ celda: Celda, en porCelda: inout [[[CaracterMD]]], combinadas: inout Set<CeldaMD>) {
+        let filas = celda.filas.clamped(to: 0...(porCelda.count - 1))
+        for f in filas where celda.columnas.count > 1 {
+            var inicio = celda.columnas.lowerBound
+            for c in celda.columnas.dropFirst() where porCelda[f].indices.contains(c) {
+                let antes = porCelda[f][inicio].filter { !$0.letra.isWhitespace }
+                let despues = porCelda[f][c].filter { !$0.letra.isWhitespace }
+                guard !antes.isEmpty, !despues.isEmpty else {
+                    if !despues.isEmpty { inicio = c }
+                    continue
+                }
+                if seguidos(antes, despues) {
+                    porCelda[f][inicio] += porCelda[f][c]
+                    porCelda[f][c] = []
+                    combinadas.insert(CeldaMD(fila: f, columna: c))
+                } else {
+                    inicio = c
+                }
+            }
+        }
+        // Una sola línea centrada entre varias filas: a la primera.
+        let c = celda.columnas.lowerBound
+        if filas.count > 1, porCelda[0].indices.contains(c) {
+            let llenas = filas.filter { !porCelda[$0][c].isEmpty }
+            guard llenas.count == 1 else { return }
+            if llenas[0] != filas.lowerBound { porCelda.swapAt((filas.lowerBound, c), (llenas[0], c)) }
+            for f in filas.dropFirst() { combinadas.insert(CeldaMD(fila: f, columna: c)) }
+        }
+    }
+
+    /// Si el corte entre dos columnas parte una palabra, es una sola celda aunque
+    /// Vision no la dé como combinada.
+    private static func juntarPalabrasPartidas(_ porCelda: inout [[[CaracterMD]]], combinadas: inout Set<CeldaMD>) {
+        for f in porCelda.indices {
+            var inicio = 0
+            for c in porCelda[f].indices.dropFirst() {
+                let partida = porCelda[f][inicio].contains { a in
+                    !a.letra.isWhitespace && porCelda[f][c].contains { b in
+                        guard b.indice == a.indice + a.letra.utf16.count, !b.letra.isWhitespace, let x = a.extremos, let y = b.extremos else { return false }
+                        return y.lowerBound - x.upperBound < 0.5 * max(x.upperBound - x.lowerBound, y.upperBound - y.lowerBound)
+                            && abs(a.centro.y - b.centro.y) < 0.004
+                    }
+                }
+                if partida {
+                    porCelda[f][inicio] += porCelda[f][c]
+                    porCelda[f][c] = []
+                    combinadas.insert(CeldaMD(fila: f, columna: c))
+                } else {
+                    inicio = c
+                }
+            }
+        }
+    }
+
+    private static func seguidos(_ antes: [CaracterMD], _ despues: [CaracterMD]) -> Bool {
+        guard let fin = antes.compactMap(\.extremos?.upperBound).max(), let inicio = despues.compactMap(\.extremos?.lowerBound).min() else { return false }
+        // Con varias líneas en la celda los extremos se pisan: no se sabe.
+        guard abs(antes.last!.centro.y - despues.first!.centro.y) < 0.004 else { return false }
+        let letras = antes + despues
+        let anchos = Set(letras.compactMap(\.extremos)).reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+        return inicio - fin < 1.2 * anchos / CGFloat(letras.count)
+    }
+
+    private static func texto(_ caracteres: [CaracterMD]) -> String {
+        var salida: [CaracterMD] = []
+        for c in caracteres {
+            if let ultimo = salida.last, c.indice != ultimo.indice + ultimo.letra.utf16.count, ultimo.letra != " " {
+                salida.append(CaracterMD(letra: " ", indice: c.indice - 1, centro: c.centro, tamano: c.tamano,
+                                         negrita: false, cursiva: false, enlace: nil))
+            }
+            salida.append(c)
+        }
+        return Texto.plano(Texto.unirLineas(salida))
+    }
+}
+
+private extension Array where Element == [[CaracterMD]] {
+    mutating func swapAt(_ a: (Int, Int), _ b: (Int, Int)) {
+        let guardado = self[a.0][a.1]
+        self[a.0][a.1] = self[b.0][b.1]
+        self[b.0][b.1] = guardado
     }
 }
 
@@ -589,9 +764,10 @@ enum Texto {
     }
 
     /// Texto de una celda: en una línea, sin estilos y con «|» escapado.
-    static func celda(_ caracteres: [CaracterMD]) -> String {
-        let limpio = unirLineas(caracteres)
-        return escapar(plano(limpio)).replacingOccurrences(of: "|", with: "\\|")
+    static func celda(_ caracteres: [CaracterMD]) -> String { celda(plano(unirLineas(caracteres))) }
+
+    static func celda(_ texto: String) -> String {
+        escapar(texto).replacingOccurrences(of: "|", with: "\\|")
     }
 
     /// Escapa lo que Markdown tomaría por formato: asteriscos, acentos graves y

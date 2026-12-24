@@ -33,6 +33,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.12: Varias páginas por hoja.
 - 0.1.13: Cambiar tamaño de página.
 - 0.1.14: Editar marcadores.
+- 0.1.15: Extraer tablas.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1349,3 +1350,71 @@ qpdf renumera los objetos al guardar. Una prueba buscaba los marcadores con los
 números del original y pasaba sin comprobar nada; ahora los busca en la copia.
 
 Doce pruebas en «Editar marcadores».
+
+## Extraer tablas (24-dic-2026, versión 0.1.15)
+
+Pasa las tablas de un PDF a Excel o CSV. La lectura de la página es la misma de
+«PDF a Markdown»; lo nuevo es todo lo que viene después.
+
+### Decisiones
+
+- El `.xlsx` lo escribe la propia app: un ZIP sin comprimir con unos pocos XML.
+  Así no hay que instalar nada. Al guardar se vuelve a leer y se compara.
+- Cada trozo de tabla se guarda por separado, con su página. Unir o separar
+  páginas solo cambia cómo se enseñan, y las correcciones no se pierden.
+- Números y fechas se deciden mirando la columna entera, no celda a celda. Un
+  solo `00123` hace que toda la columna sea de códigos.
+- Dos tablas de páginas seguidas con las mismas columnas no se unen si la
+  segunda trae otra cabecera sobre columnas que en la primera eran números.
+
+### Lectura de tablas escaneadas
+
+Vision dejaba en blanco celdas con una sola cifra, sin avisar. Ahora se busca
+tinta en las celdas vacías y se vuelven a leer. Con el recorte suelto acertaba
+34 de 38; repitiéndolo tres veces seguidas en la misma imagen, 38 de 38. Lo que
+sale así se marca siempre como dudoso.
+
+Las cabeceras combinadas se partían («Primer sem» y «estre»). Se juntan si Vision
+da la celda como combinada o si el corte cae en medio de una palabra. Las dos
+mejoras valen también para «PDF a Markdown».
+
+### Páginas tumbadas
+
+Apareció en la prueba a mano: con la página girada, la tabla salía como una
+rejilla de 2 × 2 con todo mezclado y sin ningún aviso. Ahora se mira hacia dónde
+se lee el texto (por la posición de las letras o, en un escaneo, por la
+inclinación de las líneas que da Vision) y se gira la página antes de analizarla.
+Hace falta que tres cuartas partes del texto vayan en la misma dirección, para
+que un sello en vertical no la tumbe. «Editar marcadores» usa la misma lectura
+sin enderezar, porque sus destinos van en la página tal como se ve.
+
+### Cómo se ha comprobado
+
+- Una tabla de 60 filas en tres páginas, en texto y escaneada. En texto coincide
+  entera. En el escaneo todas las cifras están bien y fallan dos tildes
+  («Articulo»).
+- Los Excel, con `unzip -t`, openpyxl, LibreOffice y la Vista rápida.
+- Con el corpus, que no tiene tablas: no se inventa ninguna y el PDF dañado se
+  rechaza.
+- Con tres tablas sin líneas verticales: se encuentran, pero dos seguidas salen
+  juntas en una sola.
+
+### Prueba a mano
+
+Lista, marca sobre la página, corregir, unir y separar sin perder correcciones,
+«Decimales», cancelar un escaneo de 60 páginas, aviso de cambios sin guardar y
+los tres formatos. Además de las páginas tumbadas, aparecieron tres fallos, ya
+corregidos:
+
+- Al pasar de página, las celdas se quedaban en la primera fila. Ahora van a la
+  primera de esa página.
+- En una tabla de 900 filas, cada letra costaba 1,3 s, porque se volvían a
+  interpretar todas las celdas. Ahora se recuerda lo ya leído: 0,07 s.
+- Con la ventana al mínimo, el botón de guardar quedaba cortado.
+
+
+La prueba que abre el corpus se quedó parada: el proceso esperaba al abrir un
+archivo de Documentos, seguramente por el permiso que pide macOS, con la pantalla
+bloqueada. Con el Mac desbloqueado pasan las 247 en la carpeta normal.
+
+Diecisiete pruebas en «Extraer tablas».
