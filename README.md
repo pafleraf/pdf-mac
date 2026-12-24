@@ -2,7 +2,7 @@
 
 <img src="docs/capturas/icono.png" alt="Icono de PDF Mac: una hoja blanca y otra de cristal delante, sobre fondo rojo" width="128">
 
-App nativa para macOS, hecha en SwiftUI, con treinta herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con treinta y una herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -11,8 +11,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.19, en desarrollo. Es un proyecto personal; funciona y
-> tiene 283 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.20, en desarrollo. Es un proyecto personal; funciona y
+> tiene 300 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -69,6 +69,7 @@ fijarse en tildes ni mayúsculas, y Return abre la primera.
 | | Rellenar formularios | Escribe en los campos de un impreso PDF y guarda una copia | PDFKit, qpdf |
 | | Añadir texto | Escribe, marca casillas o pon imágenes y flechas en cualquier sitio de la página | PDFKit, Core Text |
 | Revisar PDF | Comparar PDF | Marca las diferencias de texto entre dos versiones | PDFKit, Vision |
+| | Subrayar y comentar | Resalta, subraya o tacha texto y pon notas que se pueden cambiar después | PDFKit |
 
 ![Comprimir PDF con el panel de análisis y la comparación de perfiles](docs/capturas/comprimir.jpg)
 
@@ -84,8 +85,8 @@ cuatro perfiles sin guardar nada, para ver cuánto ocuparía con cada uno.*
   la app se niega a guardar encima de uno de los archivos de entrada. Dónde se
   guarda depende de la herramienta:
   - Junto al original, con un sufijo: OCR (`-ocr`), PDF/A (`-pdfa`), marca de
-    agua (`-marca`), numeración (`-numerado`), firma (`-firmado`) y
-    contraseñas (`-protegido` o `-sin-contrasena`).
+    agua (`-marca`), numeración (`-numerado`), firma (`-firmado`),
+    comentarios (`-comentado`) y contraseñas (`-protegido` o `-sin-contrasena`).
   - Junto al original, con el mismo nombre y extensión `.pdf`: Office a PDF.
   - En la carpeta que elijas: Comprimir (`-comprimido`), Procesar varios PDF
     (`-procesado`), Dividir y PDF a imagen.
@@ -628,6 +629,33 @@ y un cambio de saltos de línea no es un cambio. Cuando un trozo quitado o
 añadido podría empezar en varios sitios, se coloca para que empiece y acabe
 en final de frase.
 
+### Subrayar y comentar
+
+![Subrayar y comentar con varias marcas en un documento ficticio y la lista a la derecha](docs/capturas/comentar.jpg)
+
+Marcas de verdad, de las que lleva el propio PDF: se pueden cambiar o borrar
+después, aquí o en cualquier otro programa que las admita.
+
+- **Marcar texto.** Selecciona y pulsa Resaltar, Subrayar o Tachar. Si pulsas antes
+  de seleccionar, la herramienta se queda activa para marcar varios trozos seguidos;
+  Escape la suelta.
+- **Notas.** Pulsa Nota y luego el sitio de la página. A lo que ya está marcado
+  también se le puede poner un comentario.
+- **Colores.** Cinco. Con una marca elegida, cambian el suyo.
+- **La lista** de la derecha tiene todas las marcas por páginas, con su texto y su
+  comentario. Al elegir una, la página va hasta ella. Suprimir la borra.
+- **Marcas que ya traía el PDF.** Salen en la lista y se pueden cambiar o borrar.
+  Las de otras clases (dibujos, sellos, texto libre) solo se pueden borrar. Si
+  borras una marca con respuestas, se van también, para que lo escrito no se quede
+  dentro del archivo.
+- **Autor.** Solo se guarda si lo escribes.
+- **Exportar** guarda la lista en Markdown o en CSV para Excel.
+
+Un escaneo no tiene texto que marcar: la app lo avisa y propone pasarlo antes por
+«Reconocer texto (OCR)». Las notas sí se pueden poner. Si el dueño del PDF no deja
+añadir comentarios, lo dice al abrirlo. Si el PDF tenía una firma digital, avisa de
+que en la copia deja de valer.
+
 ### Proteger con contraseña
 
 Una sola herramienta que pone o quita la protección según el PDF. Cifra con
@@ -754,6 +782,7 @@ pdf-mac/
 │   ├── Formularios.swift       Leer y guardar formularios (PDFKit y qpdf)
 │   ├── Anadidos.swift          Textos, marcas, imágenes y flechas sobre la página
 │   ├── Comparador.swift        Comparar el texto e informe de cambios
+│   ├── Anotaciones.swift       Marcas y notas: leer, poner, quitar y listar
 │   ├── Conversiones.swift      PDF a imagen e imagen a PDF
 │   ├── ExtractorImagenes.swift Sacar las imágenes que lleva el PDF
 │   ├── ConversorOffice.swift   Office a PDF con LibreOffice
@@ -797,7 +826,7 @@ pdf-mac/
 
 ## Pruebas
 
-283 pruebas en 38 grupos, con Swift Testing. Antes de la primera vez hay que
+300 pruebas en 39 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -873,6 +902,7 @@ de la barra lateral.
   PDF/A» conserva los enlaces, que antes se perdían en muchos documentos.
 - **0.1.19** (24-dic-2026): «Comprimir» y «Convertir a PDF/A» avisan si la copia pierde
   algo, por ejemplo los campos de un formulario. Icono nuevo.
+- **0.1.20** (24-dic-2026): Subrayar y comentar, en «Revisar PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -964,6 +994,10 @@ de la barra lateral.
   imágenes. Un párrafo que cambia de sitio sale como quitado en un lado y
   añadido en otro. Con escaneos, un error de lectura de Vision sale como
   cambio; no se ha probado a mano con escaneos reales.
+- **Subrayar y comentar** no dibuja a mano ni pone sellos, y no se puede contestar
+  a un comentario (las respuestas que ya hubiera se ven). Los subrayados ondulados
+  de otros programas salen en la lista y se conservan, pero no se ven en la página,
+  porque PDFKit no los dibuja. Al volver atrás no pregunta si quieres guardar.
 - **PDFKit guarda en PDF 1.3.** Unir, dividir, OCR, marca de agua, numeración
   y firma producen PDF 1.3. Se abren bien en cualquier lector.
 - **Comprimir quita los límites** de impresión y copia de los PDF que solo

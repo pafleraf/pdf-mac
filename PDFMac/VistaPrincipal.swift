@@ -55,6 +55,7 @@ struct VistaPrincipal: View {
                         case .proteger: VistaContrasena()
                         case .pdfA: VistaPDFA()
                         case .comparar: VistaComparar()
+                        case .anotar: VistaAnotar()
                         case .firmar: VistaFirmar()
                         }
                     }

@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.19 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.20 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -38,6 +38,7 @@ al pie de la barra lateral («Versión 0.1.19 · en desarrollo»).
 - 0.1.17: diseño nuevo, con barra lateral e icono por capas.
 - 0.1.18: Procesar varios PDF.
 - 0.1.19: avisos de lo que se pierde en Comprimir y en PDF/A, e icono nuevo.
+- 0.1.20: Subrayar y comentar.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1630,3 +1631,32 @@ haga falta y con los brillos, las sombras y el desenfoque puestos por el sistema
   no lleva letras.
 - Comprobado con `ictool` en los seis modos y a 128, 64, 32 y 16 puntos, y en la app
   compilada, en claro. No se ha cambiado el estilo de iconos del Mac para verlo en el Dock.
+
+## Subrayar y comentar (24-dic-2026, versión 0.1.20)
+
+Herramienta nueva en «Revisar PDF» (`Anotaciones.swift` y `VistaAnotar.swift`). La
+pantalla trabaja con una lista de marcas; al guardar se abre otra vez el original, se le
+aplica la lista, se escribe aparte y se vuelve a leer antes de dejarlo en su sitio.
+
+Antes de hacer la pantalla se comprobó que PDFKit, al guardar marcas, conserva
+formularios, enlaces, marcadores, metadatos y la estructura del documento. Ghostscript
+dibuja las marcas igual, con el texto a la vista debajo del resaltado. Lo que hubo que
+resolver:
+
+- **Páginas giradas.** Si las cuatro esquinas de una marca no van en el orden en que se
+  lee, PDFKit dibuja un lazo en vez de un rectángulo. Se ordenan según se ve la página. El
+  texto tumbado se subraya por el pie de sus letras.
+- **Permisos.** Si el dueño no deja comentar, PDFKit no pone la marca, no da error y dice
+  que ha guardado bien. Ahora se mira al abrir.
+- **Texto anterior.** Las marcas de Acrobat llevan el comentario dos veces, una con
+  formato (`/RC`). Al editarlo se quita esa, que conservaría lo de antes.
+- **Respuestas.** PDFKit no dice a qué marca contesta cada una: se lee de la página.
+  Borrar una marca se lleva sus respuestas y su ventanita.
+- **Ventanitas de PDFKit.** Si una marca tiene comentario, el visor saca un globo donde
+  se puede escribir sin que la app se entere. Quitarlo no basta, porque lo vuelve a crear:
+  el documento de pantalla no lleva los comentarios.
+- **El visor no puede ser su propio delegado:** PDFKit se llama a sí mismo hasta caerse.
+  Lo encontró la prueba a mano, no las automáticas.
+
+Diecisiete pruebas nuevas. Las de páginas giradas y recortadas miran los píxeles, y se
+comprobó que fallan si se cambia el orden de las esquinas.

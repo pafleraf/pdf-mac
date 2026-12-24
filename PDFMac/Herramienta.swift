@@ -65,6 +65,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case limpiar
     case pdfA
     case comparar
+    case anotar
 
     var id: String { rawValue }
 
@@ -100,6 +101,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .limpiar: "Limpiar datos ocultos"
         case .pdfA: "Convertir a PDF/A"
         case .comparar: "Comparar PDF"
+        case .anotar: "Subrayar y comentar"
         }
     }
 
@@ -135,6 +137,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .limpiar: "Quita autor, fechas, comentarios, adjuntos y otros datos que no se ven."
         case .pdfA: "Formato de archivo para guardar a largo plazo."
         case .comparar: "Marca las diferencias de texto entre dos versiones."
+        case .anotar: "Resalta, subraya o tacha texto y pon notas que se pueden cambiar después."
         }
     }
 
@@ -171,6 +174,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .limpiar: "eye.slash"
         case .pdfA: "archivebox"
         case .comparar: "rectangle.split.2x1"
+        case .anotar: "highlighter"
         }
     }
 
@@ -182,7 +186,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .tablas, .pdfAWord, .pdfA: .convertir
         case .proteger, .firmar, .censurar, .limpiar: .seguridad
         case .marcaDeAgua, .numerar, .recortar, .tamano, .marcadores, .rellenar, .anadirTexto: .editar
-        case .comparar: .revisar
+        case .comparar, .anotar: .revisar
         }
     }
 
@@ -215,7 +219,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr, .pdfAMarkdown: 3
-        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes, .rellenar, .anadirTexto, .limpiar, .hojas, .tamano, .marcadores, .tablas, .pdfAWord, .lotes: 4
+        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes, .rellenar, .anadirTexto, .limpiar, .hojas, .tamano, .marcadores, .tablas, .pdfAWord, .lotes, .anotar: 4
         }
     }
 
