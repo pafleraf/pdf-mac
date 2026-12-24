@@ -304,6 +304,33 @@ enum ExtractorImagenes {
         return ctx.makeImage()
     }
 
+    // MARK: Para otros documentos
+
+    /// La imagen lista para meterla en un documento: el JPEG original, o PNG.
+    static func paraDocumento(_ flujo: CGPDFStreamRef) -> (Data, String)? {
+        switch salida(flujo) {
+        case let .bytes(datos, ext) where ext == "jpg": return (datos, "jpg")
+        case let .bytes(datos, _):
+            // Word no abre JPEG 2000.
+            guard let fuente = CGImageSourceCreateWithData(datos as CFData, nil), let imagen = CGImageSourceCreateImageAtIndex(fuente, 0, nil) else { return nil }
+            return png(imagen).map { ($0, "png") }
+        case let .imagen(imagen): return png(imagen).map { ($0, "png") }
+        case nil: return nil
+        }
+    }
+
+    /// Una plantilla de un solo color: por sí sola no dice de cuál.
+    static func esMascara(_ flujo: CGPDFStreamRef) -> Bool {
+        CGPDFStreamGetDictionary(flujo).map { booleano($0, "ImageMask") } ?? false
+    }
+
+    static func png(_ imagen: CGImage) -> Data? {
+        let datos = NSMutableData()
+        guard let destino = CGImageDestinationCreateWithData(datos, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destino, imagen, nil)
+        return CGImageDestinationFinalize(destino) ? datos as Data : nil
+    }
+
     // MARK: Extraer
 
     /// Guarda las imágenes en una carpeta nueva dentro de `carpeta`, llamada

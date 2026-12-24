@@ -34,6 +34,7 @@ abajo a la derecha de la ventana principal («Versión 0.1.0 · en desarrollo»)
 - 0.1.13: Cambiar tamaño de página.
 - 0.1.14: Editar marcadores.
 - 0.1.15: Extraer tablas.
+- 0.1.16: PDF a Word.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -74,7 +75,7 @@ forma redondeada; así sale del mismo tamaño que los iconos del sistema.
 0. Preparación: proyecto, pruebas, corpus y línea base. **Hecho.**
 1. Esqueleto y herramientas con PDFKit: unir, dividir, rotar, organizar. **Hecho** (falta confirmar el arrastre de miniaturas).
 2. Compresión: perfiles fijos, Personalizado y analizador **hechos**; falta probar con PDF reales.
-3. Conversiones: PDF↔imagen, OCR y Office a PDF **hechos**. PDF a Word se deja fuera por ahora.
+3. Conversiones: PDF↔imagen, OCR y Office a PDF **hechos**. PDF a Word, **hecho** en la 0.1.16.
 4. Extras: marca de agua, numeración, contraseñas, PDF/A y firma. **Hecho.**
 
 ## Corpus de prueba
@@ -1418,3 +1419,57 @@ archivo de Documentos, seguramente por el permiso que pide macOS, con la pantall
 bloqueada. Con el Mac desbloqueado pasan las 247 en la carpeta normal.
 
 Diecisiete pruebas en «Extraer tablas».
+
+## PDF a Word (24-dic-2026, versión 0.1.16)
+
+Pasa un PDF a un `.docx` cómodo de editar. Aprovecha la lectura de «PDF a
+Markdown», la unión de tablas de «Extraer tablas» y el ZIP que ya escribía los
+Excel. Sin nada que instalar.
+
+### Decisiones
+
+- **Documento seguido, no copia de la página.** Otros conversores ponen cada
+  línea en una caja para que se parezca, y luego no hay quien lo edite.
+- **Letras en vez de Markdown.** Los bloques guardan ahora sus letras con estilo,
+  además del texto en Markdown, para no tener que deshacer las marcas.
+- **Saltos de línea.** Un salto es del autor si la primera palabra de la línea
+  siguiente cabía en la anterior. Así una dirección conserva sus líneas y un
+  párrafo no.
+- **Imágenes.** `LectorDibujos` recorre lo que dibuja la página y anota dónde cae
+  cada imagen y cómo está recortada. Si está derecha y entera, se copian sus
+  bytes; si no, se copia ese trozo de página.
+- **Gráficos con líneas.** Se juntan los trazos cercanos. Es un gráfico si tiene
+  curvas o tres barras y no lleva párrafos dentro.
+- **Archivo estricto.** Word rechaza lo que otros programas perdonan: los
+  elementos van en el orden del formato, los enlaces raros se quedan como texto y
+  siempre hay un párrafo detrás de una tabla.
+
+### La negrita que faltaba
+
+En un PDF de LibreOffice toda la negrita se perdía. PDFKit cambia por Helvetica
+las fuentes que no están instaladas en el Mac, y con ella se van la negrita y la
+cursiva. Ahora se lee del PDF con qué fuente empieza cada tramo de texto. También
+mejora «PDF a Markdown», que tenía el mismo fallo.
+
+### Cómo se ha comprobado
+
+- PDF ficticios con celdas combinadas, una tabla de 70 filas en cuatro páginas,
+  dos columnas, foto girada, foto recortada, gráfico, página apaisada y escaneo:
+  de PDF a Word y, con LibreOffice, otra vez a PDF, puestos lado a lado.
+- El corpus: una carpeta de fotos de 35 MB tarda menos de dos segundos y pesa lo
+  mismo; el PDF dañado se rechaza.
+- Todos los `.docx`, con los esquemas oficiales del formato.
+- TextEdit abre el texto, las tablas y la negrita. No aplica los estilos de los
+  títulos, cambia la numeración por puntos y no enseña las imágenes. En Vista
+  Rápida y LibreOffice sale todo.
+- No se ha abierto con Microsoft Word.
+
+### Errores encontrados al probar a mano
+
+- Al convertir por segunda vez se cerraba la app. `QLPreviewView` se cierra sola
+  cuando sale de la ventana, y cerrarla otra vez aborta el programa. Ahora solo la
+  cierra la pantalla, una vez, y hay una prueba que lo reproduce.
+- Vista Rápida no dibujaba los bordes de las tablas, porque no lee los del estilo.
+  Ahora van también en cada tabla.
+
+Veinte pruebas nuevas.

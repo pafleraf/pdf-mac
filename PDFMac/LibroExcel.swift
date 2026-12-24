@@ -120,7 +120,7 @@ enum LibroExcel {
         }))
     }
 
-    private static func escapado(_ t: String) -> String {
+    static func escapado(_ t: String) -> String {
         t.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
     }
@@ -152,9 +152,9 @@ enum LibroExcel {
     }
 
     static func leer(_ url: URL) throws -> [(nombre: String, celdas: [String: Leida])] {
-        let archivos = try Zip.leer(Data(contentsOf: url))
-        func nodos(_ ruta: String) throws -> [Nodo] {
-            guard let datos = archivos[ruta], let n = Nodo.leer(datos) else { throw ErrorTablas.noCoincide("«\(ruta)»") }
+        let archivos = try leerZip(Data(contentsOf: url))
+        func nodos(_ ruta: String) throws -> [NodoXML] {
+            guard let datos = archivos[ruta], let n = NodoXML.leer(datos) else { throw ErrorTablas.noCoincide("«\(ruta)»") }
             return n
         }
         let textos = try nodos("xl/sharedStrings.xml").filter { $0.nombre == "t" }.map(\.texto)
@@ -163,7 +163,7 @@ enum LibroExcel {
         let xfs = estilos.filter { $0.nombre == "xf" && $0.atributos["xfId"] != nil }
         return try nodos("xl/workbook.xml").filter { $0.nombre == "sheet" }.enumerated().map { n, hoja in
             var celdas: [String: Leida] = [:]
-            var actual: Nodo?
+            var actual: NodoXML?
             for nodo in try nodos("xl/worksheets/sheet\(n + 1).xml") {
                 if nodo.nombre == "c" { actual = nodo }
                 guard nodo.nombre == "v", let c = actual, let r = c.atributos["r"], let e = Int(c.atributos["s"] ?? "0"), xfs.indices.contains(e) else { continue }
@@ -200,32 +200,39 @@ enum LibroExcel {
         }
     }
 
-    /// Los elementos de un XML en orden de aparición, con el texto de cada uno.
-    private struct Nodo {
-        var nombre: String
-        var atributos: [String: String]
-        var texto = ""
+    private static func leerZip(_ datos: Data) throws -> [String: Data] {
+        do { return try Zip.leer(datos) } catch { throw ErrorTablas.noCoincide("el archivo") }
+    }
+}
 
-        static func leer(_ datos: Data) -> [Nodo]? {
-            let lector = Lector(), analizador = XMLParser(data: datos)
-            analizador.delegate = lector
-            return analizador.parse() ? lector.nodos : nil
-        }
+/// Los elementos de un XML en orden de aparición, con el texto de cada uno.
+struct NodoXML {
+    var nombre: String
+    var atributos: [String: String]
+    var texto = ""
+
+    static func leer(_ datos: Data) -> [NodoXML]? {
+        let lector = Lector(), analizador = XMLParser(data: datos)
+        analizador.delegate = lector
+        return analizador.parse() ? lector.nodos : nil
     }
 
     private final class Lector: NSObject, XMLParserDelegate {
-        var nodos: [Nodo] = []
+        var nodos: [NodoXML] = []
         private var abiertos: [Int] = []
         func parser(_ parser: XMLParser, didStartElement nombre: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String]) {
             abiertos.append(nodos.count)
-            nodos.append(Nodo(nombre: nombre, atributos: attributes))
+            nodos.append(NodoXML(nombre: nombre, atributos: attributes))
         }
         func parser(_ parser: XMLParser, foundCharacters texto: String) { if let i = abiertos.last { nodos[i].texto += texto } }
         func parser(_ parser: XMLParser, didEndElement: String, namespaceURI: String?, qualifiedName: String?) { abiertos.removeLast() }
     }
 }
 
-/// ZIP sin comprimir, lo justo para un .xlsx.
+/// El archivo no se lee entero o no coincide su suma de control.
+struct ErrorZip: Error {}
+
+/// ZIP sin comprimir, lo justo para un .xlsx o un .docx.
 enum Zip {
     static func crear(_ archivos: [(nombre: String, datos: Data)]) -> Data {
         var salida = Data(), indice = Data()
@@ -250,9 +257,9 @@ enum Zip {
         var salida: [String: Data] = [:], i = 0
         while i + 30 <= b.count, n(i, 4) == 0x0403_4B50 {
             let largo = n(i + 18, 4), nombre = n(i + 26, 2), inicio = i + 30 + nombre + n(i + 28, 2)
-            guard inicio + largo <= b.count else { throw ErrorTablas.noCoincide("el archivo") }
+            guard inicio + largo <= b.count else { throw ErrorZip() }
             let contenido = Data(b[inicio..<(inicio + largo)])
-            guard Int(crc32(contenido)) == n(i + 14, 4) else { throw ErrorTablas.noCoincide("el archivo") }
+            guard Int(crc32(contenido)) == n(i + 14, 4) else { throw ErrorZip() }
             salida[String(decoding: b[(i + 30)..<(i + 30 + nombre)], as: UTF8.self)] = contenido
             i = inicio + largo
         }

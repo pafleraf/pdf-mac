@@ -132,6 +132,8 @@ private func escanear(_ origen: URL, en carpeta: URL) throws -> URL {
         #expect(md.contains("- Reducir la lista de espera\n- Mejorar la educación sanitaria\n- Revisar los protocolos de tratamiento"))
         #expect(md.contains("1. Analizar los datos\n2. Presentar el informe"))
         #expect(md.contains("| Trimestre | Consultas | Primeras visitas |\n| --- | --- | --- |\n| T1 | 412 | 88 |\n| T2 | 398 | 92 |\n| T3 | 455 | 101 |"))
+        // La fuente va dentro del PDF y no está instalada: la negrita se lee de su nombre.
+        #expect(md.contains("**negrita** y *cursiva*"))
         #expect(md.contains("que ocupe más de una línea en la página y se vea cómo se unen las líneas."))
         // Los textos de la lista y la tabla no se repiten como párrafos sueltos.
         #expect(md.components(separatedBy: "Reducir la lista de espera").count == 2)

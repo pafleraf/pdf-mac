@@ -57,6 +57,16 @@ struct BloqueMD: Sendable, Equatable {
     var reconocido = false
     /// En las tablas, las celdas sin formato de Markdown y con su sitio.
     var tabla: TablaMD?
+    /// Las letras del párrafo con su estilo y sus saltos de línea, para «PDF a Word».
+    var letras: [CaracterMD] = []
+    /// Lo mismo en las listas, uno por elemento.
+    var elementos: [ElementoMD] = []
+}
+
+/// Un elemento de una lista: su viñeta o número tal como se ve, y su texto.
+struct ElementoMD: Sendable, Equatable {
+    var marca: String
+    var letras: [CaracterMD]
 }
 
 struct CeldaMD: Hashable, Sendable {
@@ -73,8 +83,11 @@ struct TablaMD: Sendable, Equatable {
     /// Celdas de un escaneo con algo escrito que no se ha podido leer, o que se
     /// ha leído en un segundo intento.
     var dudosas: Set<CeldaMD> = []
-    /// Casillas vacías porque las cubre una celda combinada.
-    var combinadas: Set<CeldaMD> = []
+    /// Casillas vacías porque las cubre una celda combinada, y cuál es esa celda.
+    var cubiertas: [CeldaMD: CeldaMD] = [:]
+    var combinadas: Set<CeldaMD> { Set(cubiertas.keys) }
+    /// Las letras de cada celda con su estilo, si salen del texto del PDF.
+    var letras: [[[CaracterMD]]] = []
 }
 
 /// Convierte un PDF en Markdown. Vision (`RecognizeDocumentsRequest`) da la
@@ -273,6 +286,8 @@ struct CaracterMD: Sendable, Equatable {
     var enlace: URL?
     /// Lo que ocupa a lo ancho: el carácter, o su palabra si viene de Vision.
     var extremos: ClosedRange<CGFloat>?
+    /// Con remates, como Times.
+    var serif = false
 }
 
 /// El texto seleccionable de una página, carácter a carácter, para tomar el de
@@ -307,6 +322,7 @@ struct CapaTexto: Sendable {
             return (CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y).insetBy(dx: -0.002, dy: -0.002), url)
         }
 
+        var buscador = BuscadorFuentes(pagina)
         var lista: [CaracterMD] = []
         lista.reserveCapacity(cadena.length)
         var ultimo = CGPoint(x: -1, y: -1)
@@ -325,7 +341,7 @@ struct CapaTexto: Sendable {
                 centro = normalizado(CGPoint(x: r.midX, y: r.midY))
                 extremos = normalizado(CGPoint(x: r.minX, y: r.midY)).x...normalizado(CGPoint(x: r.maxX, y: r.midY)).x
             }
-            var tamanoLetra = ultimoTamano, negrita = false, cursiva = false
+            var tamanoLetra = ultimoTamano, negrita = false, cursiva = false, serif = false
             if let atributos, i < atributos.length, let fuente = atributos.attribute(.font, at: i, effectiveRange: nil) as? NSFont {
                 tamanoLetra = fuente.pointSize
                 let rasgos = fuente.fontDescriptor.symbolicTraits
@@ -333,9 +349,12 @@ struct CapaTexto: Sendable {
                 negrita = rasgos.contains(.bold) || ["bold", "black", "heavy", "semibold"].contains { nombre.contains($0) }
                 cursiva = rasgos.contains(.italic) || nombre.contains("italic") || nombre.contains("oblique")
             }
+            if caja.width > 0 || caja.height > 0, let propia = buscador.fuente(en: CGPoint(x: caja.midX, y: caja.midY)) {
+                (negrita, cursiva, serif) = (propia.negrita, propia.cursiva, propia.serif)
+            }
             let enlace = enlaces.first { $0.0.contains(centro) }?.1
             lista.append(CaracterMD(letra: letra, indice: i, centro: centro, tamano: tamanoLetra,
-                                    negrita: negrita, cursiva: cursiva, enlace: enlace, extremos: extremos))
+                                    negrita: negrita, cursiva: cursiva, enlace: enlace, extremos: extremos, serif: serif))
             ultimo = centro
             ultimoTamano = tamanoLetra
             i = NSMaxRange(rango)
@@ -423,10 +442,12 @@ enum Montador {
             b.tamano = Texto.mediana(visibles.map(\.tamano))
             b.negrita = visibles.allSatisfy(\.negrita)
             b.lineas = caracteres.filter { $0.letra == "\n" }.count + 1
+            b.letras = caracteres
         } else {
             let lineas = texto.lines.map { $0.topCandidates(1).first?.string ?? "" }
             let fuente = lineas.isEmpty ? texto.transcript : lineas.joined(separator: "\n")
-            let limpios = Texto.unirLineas(Texto.caracteres(fuente))
+            b.letras = Texto.caracteres(fuente)
+            let limpios = Texto.unirLineas(b.letras)
             b.texto = Texto.enLinea(limpios)
             b.plano = Texto.plano(limpios)
             b.tamano = Texto.mediana(texto.lines.map { $0.boundingBox.height * alturaPagina })
@@ -443,21 +464,20 @@ enum Montador {
             default: false
             }
         }
-        let elementos = lista.items.map { item -> String in
-            var texto: String
+        let leidos = lista.items.map { item -> ElementoMD in
             if let capa, case let caracteres = capa.dentro(de: marco(item.content.boundingRegion)),
                caracteres.contains(where: { !$0.letra.isWhitespace }) {
                 let limpios = Texto.sinMarcador(Texto.unirLineas(caracteres), marcador: item.markerString)
-                texto = Texto.enLinea(limpios, inicioDeBloque: false)
+                return ElementoMD(marca: item.markerString, letras: limpios)
             } else {
                 let limpios = Texto.sinMarcador(Texto.unirLineas(Texto.caracteres(item.itemString)), marcador: item.markerString)
-                texto = Texto.enLinea(limpios, inicioDeBloque: false)
+                return ElementoMD(marca: item.markerString, letras: limpios)
             }
-            return texto
-        }.filter { !$0.isEmpty }
+        }.filter { !$0.letras.isEmpty }
+        let elementos = leidos.map { Texto.enLinea($0.letras, inicioDeBloque: false) }
         let plano = elementos.joined(separator: " ")
         return BloqueMD(tipo: .lista(numerada: numerada, elementos: elementos), texto: plano, plano: plano,
-                        marco: marco(lista.boundingRegion))
+                        marco: marco(lista.boundingRegion), reconocido: capa == nil, elementos: leidos)
     }
 
     private static func bloque(_ tabla: DocumentObservation.Container.Table, capa: CapaTexto?, palabras: CapaTexto?) -> BloqueMD {
@@ -598,18 +618,19 @@ enum Tablas {
             let fila = cortesY.firstIndex { c.centro.y > $0 } ?? (filas - 1)
             porCelda[fila][columna].append(c)
         }
-        var combinadas: Set<CeldaMD> = []
-        juntarPalabrasPartidas(&porCelda, combinadas: &combinadas)
-        for celda in celdas { juntar(celda, en: &porCelda, combinadas: &combinadas) }
-        let rejilla = porCelda.map { fila in fila.map(texto) }
+        var cubiertas: [CeldaMD: CeldaMD] = [:]
+        juntarPalabrasPartidas(&porCelda, cubiertas: &cubiertas)
+        for celda in celdas { juntar(celda, en: &porCelda, cubiertas: &cubiertas) }
+        let letras = porCelda.map { fila in fila.map(limpias) }
+        let rejilla = letras.map { $0.map(Texto.plano) }
         guard rejilla.contains(where: { $0.contains { !$0.isEmpty } }) else { return nil }
-        return TablaMD(celdas: rejilla, cortesX: cortesX, cortesY: cortesY, combinadas: combinadas)
+        return TablaMD(celdas: rejilla, cortesX: cortesX, cortesY: cortesY, cubiertas: cubiertas, letras: letras)
     }
 
     /// Una celda combinada va entera en su primera casilla. Vision también da
     /// como combinadas cabeceras que no lo son, así que solo se juntan los trozos
     /// que van seguidos, sin un hueco de columna entre ellos.
-    private static func juntar(_ celda: Celda, en porCelda: inout [[[CaracterMD]]], combinadas: inout Set<CeldaMD>) {
+    private static func juntar(_ celda: Celda, en porCelda: inout [[[CaracterMD]]], cubiertas: inout [CeldaMD: CeldaMD]) {
         let filas = celda.filas.clamped(to: 0...(porCelda.count - 1))
         for f in filas where celda.columnas.count > 1 {
             var inicio = celda.columnas.lowerBound
@@ -623,7 +644,7 @@ enum Tablas {
                 if seguidos(antes, despues) {
                     porCelda[f][inicio] += porCelda[f][c]
                     porCelda[f][c] = []
-                    combinadas.insert(CeldaMD(fila: f, columna: c))
+                    cubiertas[CeldaMD(fila: f, columna: c)] = CeldaMD(fila: f, columna: inicio)
                 } else {
                     inicio = c
                 }
@@ -635,13 +656,13 @@ enum Tablas {
             let llenas = filas.filter { !porCelda[$0][c].isEmpty }
             guard llenas.count == 1 else { return }
             if llenas[0] != filas.lowerBound { porCelda.swapAt((filas.lowerBound, c), (llenas[0], c)) }
-            for f in filas.dropFirst() { combinadas.insert(CeldaMD(fila: f, columna: c)) }
+            for f in filas.dropFirst() { cubiertas[CeldaMD(fila: f, columna: c)] = CeldaMD(fila: filas.lowerBound, columna: c) }
         }
     }
 
     /// Si el corte entre dos columnas parte una palabra, es una sola celda aunque
     /// Vision no la dé como combinada.
-    private static func juntarPalabrasPartidas(_ porCelda: inout [[[CaracterMD]]], combinadas: inout Set<CeldaMD>) {
+    private static func juntarPalabrasPartidas(_ porCelda: inout [[[CaracterMD]]], cubiertas: inout [CeldaMD: CeldaMD]) {
         for f in porCelda.indices {
             var inicio = 0
             for c in porCelda[f].indices.dropFirst() {
@@ -655,7 +676,7 @@ enum Tablas {
                 if partida {
                     porCelda[f][inicio] += porCelda[f][c]
                     porCelda[f][c] = []
-                    combinadas.insert(CeldaMD(fila: f, columna: c))
+                    cubiertas[CeldaMD(fila: f, columna: c)] = CeldaMD(fila: f, columna: inicio)
                 } else {
                     inicio = c
                 }
@@ -672,7 +693,7 @@ enum Tablas {
         return inicio - fin < 1.2 * anchos / CGFloat(letras.count)
     }
 
-    private static func texto(_ caracteres: [CaracterMD]) -> String {
+    private static func limpias(_ caracteres: [CaracterMD]) -> [CaracterMD] {
         var salida: [CaracterMD] = []
         for c in caracteres {
             if let ultimo = salida.last, c.indice != ultimo.indice + ultimo.letra.utf16.count, ultimo.letra != " " {
@@ -681,7 +702,7 @@ enum Tablas {
             }
             salida.append(c)
         }
-        return Texto.plano(Texto.unirLineas(salida))
+        return Texto.unirLineas(salida)
     }
 }
 

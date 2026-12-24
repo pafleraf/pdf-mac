@@ -36,6 +36,12 @@ struct PiezaTabla: Identifiable, Equatable, Sendable {
     var sigue = false
     /// Su primera fila repite la cabecera de la anterior.
     var repiteCabecera = false
+    /// Casillas que cubre una celda combinada, y cuál es esa celda.
+    var cubiertas: [CeldaMD: CeldaMD] = [:]
+    /// Las letras de cada celda con su estilo, si salen del texto del PDF.
+    var letras: [[[CaracterMD]]] = []
+    /// Lo que ocupa cada columna a lo ancho; vacío si no se sabe.
+    var anchos: [CGFloat] = []
 
     init(id: UUID = UUID(), pagina: Int, marco: CGRect, celdas: [[String]], dudosas: Set<CeldaMD> = [], reconocida: Bool = false) {
         self.id = id
@@ -100,11 +106,23 @@ enum ExtractorTablas {
             }
             for p in t.piezas {
                 piezas[p].celdas = piezas[p].celdas.map { fila in usadas.map { fila[$0] } }
+                piezas[p].letras = piezas[p].letras.map { fila in usadas.map { fila[$0] } }
+                if !piezas[p].anchos.isEmpty { piezas[p].anchos = usadas.map { piezas[p].anchos[$0] } }
+                piezas[p].cubiertas = trasladadas(piezas[p].cubiertas) { d in usadas.firstIndex(of: d.columna).map { CeldaMD(fila: d.fila, columna: $0) } }
                 piezas[p].dudosas = Set(piezas[p].dudosas.compactMap { d in
                     usadas.firstIndex(of: d.columna).map { CeldaMD(fila: d.fila, columna: $0) }
                 })
             }
         }
+    }
+
+    /// Las mismas combinaciones cuando se quitan filas o columnas.
+    private static func trasladadas(_ cubiertas: [CeldaMD: CeldaMD], _ sitio: (CeldaMD) -> CeldaMD?) -> [CeldaMD: CeldaMD] {
+        var salida: [CeldaMD: CeldaMD] = [:]
+        for (tapada, principal) in cubiertas {
+            if let a = sitio(tapada), let b = sitio(principal) { salida[a] = b }
+        }
+        return salida
     }
 
     /// Sin las filas vacías del todo.
@@ -117,6 +135,12 @@ enum ExtractorTablas {
                                reconocida: reconocida)
         for d in t.dudosas {
             if let f = filas.firstIndex(of: d.fila) { pieza.dudosas.insert(CeldaMD(fila: f, columna: d.columna)) }
+        }
+        pieza.cubiertas = trasladadas(t.cubiertas) { d in filas.firstIndex(of: d.fila).map { CeldaMD(fila: $0, columna: d.columna) } }
+        if t.letras.count == t.celdas.count, t.letras.allSatisfy({ $0.count == columnas }) { pieza.letras = filas.map { t.letras[$0] } }
+        if t.cortesX.count == columnas - 1 {
+            let bordes = [marco.minX] + t.cortesX + [marco.maxX]
+            pieza.anchos = zip(bordes.dropFirst(), bordes).map { max(0.005, $0 - $1) }
         }
         return pieza
     }

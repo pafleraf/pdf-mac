@@ -1,6 +1,6 @@
 # PDF Mac
 
-App nativa para macOS, hecha en SwiftUI, con veintiocho herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con veintinueve herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -9,8 +9,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con la barra de categorías y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.15, en desarrollo. Es un proyecto personal; funciona y
-> tiene 247 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.16, en desarrollo. Es un proyecto personal; funciona y
+> tiene 267 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -51,6 +51,7 @@ Cada herramienta está en una categoría, y «Todos» las muestra todas.
 | | HTML a PDF | Guarda una página web o un archivo HTML como PDF | Ninguno (WebKit) |
 | | PDF a Markdown | Texto limpio en `.md` con títulos, tablas, listas y enlaces, listo para pegar en un LLM | Vision, PDFKit |
 | | Extraer tablas | Pasa las tablas del PDF a Excel o CSV, también las escaneadas | Vision, PDFKit |
+| | PDF a Word | Un `.docx` para editar, con títulos, listas, tablas e imágenes | Vision, PDFKit |
 | | Convertir a PDF/A | Formato de archivo para guardar a largo plazo (PDF/A-2b) | Ghostscript, qpdf, veraPDF |
 | Seguridad PDF | Proteger con contraseña | Pone o quita la contraseña y los límites de impresión y copia | qpdf (AES-256) |
 | | Firmar | Dibujas tu firma una vez y la colocas en la página que quieras | PDFKit |
@@ -116,7 +117,7 @@ Programas externos, según las herramientas que quieras usar:
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
 Unir, dividir, rotar, organizar, OCR, PDF ↔ imagen, PDF a Markdown,
-extraer tablas, marca de agua, numeración y firma solo usan frameworks de macOS: funcionan sin instalar nada.
+extraer tablas, PDF a Word, marca de agua, numeración y firma solo usan frameworks de macOS: funcionan sin instalar nada.
 Si falta un programa, la app avisa con el comando para instalarlo. Sin
 veraPDF, PDF/A convierte igualmente pero marca el resultado como «sin validar».
 
@@ -382,6 +383,35 @@ El CSV es un archivo por tabla (`informe-tabla-1.csv`), pensado para un Excel en
 español: punto y coma entre celdas, coma en los decimales y UTF-8. Un texto que
 Excel tomaría por una fórmula lleva un apóstrofo delante. Al abrir un CSV, Excel
 quita los ceros de códigos como `00123`: para conservarlos, mejor el `.xlsx`.
+
+### PDF a Word
+
+Pasa uno o varios PDF a documentos `.docx` pensados para editarlos: el texto va
+seguido y con estilos, en lugar de en cajas sueltas que imitan la página. El
+original no cambia y el documento se ve en la propia ventana al terminar.
+
+![PDF a Word con un informe ficticio y el documento terminado a la derecha](docs/capturas/word.jpg)
+
+- **Texto.** Los títulos usan los estilos de Word, así que funcionan el índice y
+  el panel de navegación. Los párrafos se recomponen enteros, sin un salto en
+  cada línea, con su negrita, cursiva, enlaces y tamaño de letra. La letra es
+  Times New Roman o Arial, según la del PDF.
+- **Listas y tablas.** Son listas y tablas de Word, con su numeración, sus celdas
+  combinadas y su alineación. Las tablas partidas entre páginas se unen y la
+  cabecera se repite sola en cada hoja.
+- **Imágenes.** Cada una va en su sitio entre los párrafos. Los JPEG se copian sin
+  recomprimir. Los gráficos hechos con líneas se copian como imagen, con los
+  rótulos de los ejes; si llevan párrafos dentro, se deja el texto y se avisa de
+  que falta el dibujo.
+- **Páginas.** Cada página conserva el tamaño y la orientación del papel. El texto
+  va seguido, o cada página del PDF empieza en una hoja nueva si se marca esa
+  opción. Los encabezados, pies y logotipos repetidos se quitan, y se puede
+  desactivar.
+- **Escaneos.** El texto se reconoce con Vision y se avisa: hay que repasarlo,
+  sobre todo las cifras.
+
+Dos columnas pasan a una. El documento se vuelve a leer antes de darlo por
+guardado y se comparan el texto, las tablas y las imágenes.
 
 ### Convertir a PDF/A
 
@@ -693,6 +723,9 @@ pdf-mac/
 │   ├── ExtractorTablas.swift   Encontrar y unir tablas; números y fechas
 │   ├── LibroExcel.swift        Escribir y volver a leer archivos .xlsx
 │   ├── GuardarTablas.swift     Guardar las tablas en Excel o CSV
+│   ├── ConversorWord.swift     Montar el documento de Word
+│   ├── DocumentoWord.swift     Escribir y volver a leer archivos .docx
+│   ├── LectorDibujos.swift     Sitio de imágenes, gráficos y fuentes en la página
 │   ├── Censura.swift           Censurar: buscar, detectar, tapar y comprobar
 │   ├── Limpieza.swift          Leer y quitar los datos ocultos con qpdf
 │   ├── ConversorHTML.swift     HTML a PDF con WebKit
@@ -723,7 +756,7 @@ pdf-mac/
 
 ## Pruebas
 
-247 pruebas en 32 grupos, con Swift Testing. Antes de la primera vez hay que
+267 pruebas en 37 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -787,6 +820,9 @@ derecha de la ventana principal.
   cancelar, un programa externo que no responde se corta a la fuerza.
 - **0.1.13** (23-dic-2026): Cambiar tamaño de página, en «Editar PDF».
 - **0.1.14** (24-dic-2026): Editar marcadores, en «Editar PDF».
+- **0.1.16** (24-dic-2026): PDF a Word, en «Convertir PDF». «PDF a Markdown»
+  reconoce la negrita y la cursiva aunque la fuente del PDF no esté instalada en
+  el Mac.
 - **0.1.15** (24-dic-2026): Extraer tablas, en «Convertir PDF». «PDF a Markdown»
   recupera cifras sueltas que antes perdía en las tablas escaneadas y endereza
   las páginas tumbadas.
@@ -807,6 +843,14 @@ derecha de la ventana principal.
 - **PDF a Markdown** omite las imágenes y deja las listas anidadas en un solo
   nivel. En los escaneos, los títulos son aproximados y Vision puede perder
   textos muy cortos dentro de una tabla, como «T1» pegado al borde de una celda.
+- **PDF a Word** no se ha probado con Microsoft Word, que no está instalado aquí:
+  se ha comprobado con los esquemas del formato, LibreOffice y Vista Rápida.
+  TextEdit lo abre, pero enseña los títulos sin formato, las listas numeradas con
+  puntos y ninguna imagen: para editarlo, mejor Word o LibreOffice. No
+  copia colores, fondos, recuadros ni notas flotantes. El texto de las figuras
+  copiadas como imagen no se puede editar. En los escaneos no se separan las
+  fotos ni se sabe qué iba en negrita. Las tablas dependen de lo mismo que
+  «Extraer tablas».
 - **Extraer tablas** depende de que Vision reconozca la tabla. Las que tienen
   líneas salen bien. Las que solo tienen líneas entre filas o una cabecera
   subrayada suelen salir, pero dos seguidas pueden acabar juntas. Las que no
