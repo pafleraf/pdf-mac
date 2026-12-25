@@ -228,8 +228,8 @@ enum FirmaDigital {
     private static func preparar(_ pdf: inout ActualizacionPDF, origen: URL, firmante: Firmante, opciones: Opciones, fecha: Date) throws -> Int {
         let o = pdf.objetos
         let claves = o.paginas(), indice = opciones.sitio?.pagina ?? 0
-        guard let claveCatalogo = o.claveCatalogo, var catalogo = o.catalogo else { throw ErrorFirmaDigital.danado(origen.lastPathComponent) }
-        guard claves.indices.contains(indice), var pagina = o.diccionarioPropio(claves[indice]) else {
+        guard let catalogo = o.catalogo else { throw ErrorFirmaDigital.danado(origen.lastPathComponent) }
+        guard claves.indices.contains(indice) else {
             throw ErrorFirma.paginaFueraDeRango(indice + 1, total: claves.count)
         }
         let refPagina = String(claves[indice].dropFirst(4)), refValor = pdf.reservar(), refCampo = pdf.reservar()
@@ -270,18 +270,7 @@ enum FirmaDigital {
         campo["/T"] = "u:Firma\(n)"
         pdf.poner(refCampo, campo)
         formulario["/SigFlags"] = (formulario["/SigFlags"] as? Int ?? 0) | 3
-        if let ref = formulario["/Fields"] as? String { pdf.poner(ref, campos + [refCampo]) } else { formulario["/Fields"] = campos + [refCampo] }
-        if let ref = catalogo["/AcroForm"] as? String {
-            pdf.poner(ref, formulario)
-        } else {
-            catalogo["/AcroForm"] = formulario
-            pdf.poner(String(claveCatalogo.dropFirst(4)), catalogo)
-        }
-        let anotaciones = (o.lista(pagina["/Annots"]) ?? []) + [refCampo]
-        if let ref = pagina["/Annots"] as? String { pdf.poner(ref, anotaciones) } else {
-            pagina["/Annots"] = anotaciones
-            pdf.poner(refPagina, pagina)
-        }
+        try pdf.ponerCampos(formulario, raices: [refCampo], anotaciones: [indice: [refCampo]])
         return Objetos.numero(refValor)!
     }
 

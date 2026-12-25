@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.21 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.22 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -40,6 +40,7 @@ al pie de la barra lateral («Versión 0.1.21 · en desarrollo»).
 - 0.1.19: avisos de lo que se pierde en Comprimir y en PDF/A, e icono nuevo.
 - 0.1.20: Subrayar y comentar.
 - 0.1.21: Firmar con certificado.
+- 0.1.22: Crear formularios.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1691,3 +1692,41 @@ sus dos formatos: la app reconoce esas firmas y firmar encima no las estropea.
 
 Catorce pruebas nuevas: un byte cambiado, dos firmas, certificados caducados o para otra
 cosa, páginas giradas y recortadas, formularios, y PDF protegidos o dañados.
+
+## Crear formularios (25-dic-2026, versión 0.1.22)
+
+Herramienta nueva en «Editar PDF» (`CreadorFormularios.swift`, `EdicionCampos.swift`,
+`BuscadorHuecos.swift` y `VistaCrearFormulario.swift`).
+
+- **Escribir los campos.** PDFKit estropea las casillas y las opciones al guardar, así
+  que los campos y sus dibujos se escriben a mano, con el mismo código que añade la firma
+  al final del archivo. Esa parte se ha sacado de `FirmaDigital.swift` para compartirla.
+- **Corregir después.** Cada campo lleva una marca propia (`/PMACCampo`). Sobrevive a que
+  PDFKit reescriba el archivo al rellenarlo. Un campo cambiado se escribe de nuevo y vacío.
+- **Cuadraditos.** PDFKit da mal el sitio de los «☐» cuando van en otra fuente que el
+  resto del renglón, que es lo que hace LibreOffice. Por eso se buscan en la imagen de la
+  página: un cuadrado de 6 a 20 puntos, con los cuatro lados rectos y vacío por dentro.
+- **Nombres repetidos.** Dos campos con el mismo nombre serían uno solo en el PDF y se
+  copiarían el texto, así que el segundo se guarda como «Fecha 2» y la app lo avisa.
+- **Asas.** En una casilla la tapaban entera; en los campos pequeños van por fuera.
+
+Comprobado con el motor de Chrome (pdfium), manejado con ratón y teclado simulados, en
+páginas giradas y recortadas: eñes, varias líneas, casillas, opciones y listas. Poppler y
+Ghostscript enseñan lo mismo. A mano en la app, con un cuestionario ficticio hecho en
+LibreOffice: buscar huecos, dibujar, mover, estirar, renombrar, duplicar, borrar,
+deshacer, guardar y volver a abrir. También con un PDF de seis páginas giradas y
+recortadas: cambiar de página, mover con las flechas y repetir un campo en todas. Solo lo
+cubren las pruebas automáticas, sin verlo en la ventana: el menú «Alinear», elegir entre
+una página y todo el documento al buscar huecos, los campos ajenos en gris y la pregunta
+al guardar un PDF firmado. Sin probar en Acrobat.
+
+Al rellenar con la propia app salieron dos defectos de PDFKit que ya estaban en «Rellenar
+formularios»:
+
+- Guarda la letra incrustada sin su longitud (`/Length`) siempre que se escribe un texto.
+  Con casillas no se notaba, porque qpdf reescribe el archivo. Ahora se reescribe siempre.
+- En páginas giradas escribe los textos tumbados. Queda sin arreglar; la herramienta nueva
+  lo avisa.
+
+Dieciséis pruebas nuevas, una de ellas en la firma: poner campos en un PDF firmado conserva
+la firma.

@@ -11,7 +11,7 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.21, en desarrollo. Es un proyecto personal; funciona y
+> Estado: versión 0.1.22, en desarrollo. Es un proyecto personal; funciona y
 > tiene 314 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
@@ -68,6 +68,7 @@ fijarse en tildes ni mayúsculas, y Return abre la primera.
 | | Cambiar tamaño de página | Lleva todas las páginas a A4, Carta u otro papel sin deformarlas | qpdf |
 | | Editar marcadores | Crea o cambia el índice que sale en la barra lateral del lector | qpdf, Vision |
 | | Rellenar formularios | Escribe en los campos de un impreso PDF y guarda una copia | PDFKit, qpdf |
+| | Crear formularios | Pone campos, casillas y listas en un PDF para que otros lo rellenen | qpdf, PDFKit |
 | | Añadir texto | Escribe, marca casillas o pon imágenes y flechas en cualquier sitio de la página | PDFKit, Core Text |
 | Revisar PDF | Comparar PDF | Marca las diferencias de texto entre dos versiones | PDFKit, Vision |
 | | Subrayar y comentar | Resalta, subraya o tacha texto y pon notas que se pueden cambiar después | PDFKit |
@@ -578,6 +579,29 @@ rellenan los normales y al guardar se quita el XFA, para que ningún visor
 enseñe la versión antigua. Los campos de firma digital aparecen en la lista,
 pero no se rellenan: para una firma dibujada está «Firmar».
 
+### Crear formularios
+
+![Crear formularios sobre un cuestionario ficticio, con los campos propuestos y una lista elegida](docs/capturas/crear-formulario.jpg)
+
+Convierte un PDF normal en uno que se rellena desde cualquier lector. Hay textos de
+una o varias líneas, casillas, grupos de opciones en los que solo se marca una y
+listas desplegables. Se dibujan sobre la página, y se mueven y se estiran con el ratón
+o con las flechas. Cada campo lleva su nombre y, si quieres, una ayuda, un límite de
+caracteres o la marca de obligatorio. Se pueden alinear varios, duplicar uno o
+repetirlo en todas las páginas: lo que se escriba en una sale en las demás.
+
+**«Buscar huecos»** propone los campos por ti donde hay líneas o puntos para escribir,
+recuadros vacíos y cuadraditos para marcar, y les pone de nombre el texto de al lado.
+Es un borrador: hay que revisarlo antes de guardar. El sitio de la firma se lo salta.
+
+La copia termina en `-formulario`. Los campos se añaden al final del archivo, así que
+lo demás no cambia, tampoco una firma digital anterior. Aun así, algunos programas
+avisarán de que el PDF ha cambiado después de firmarse, y la app lo pregunta antes.
+
+Un formulario hecho aquí se puede volver a abrir para corregirlo. Si ya estaba
+relleno, los campos que cambies salen vacíos y los demás conservan lo escrito. Los
+campos de otros programas se ven en gris y no se tocan.
+
 ### Añadir texto
 
 ![Añadir texto con un impreso ficticio sin campos, relleno a mano, con una marca, un recuadro y una flecha](docs/capturas/anadir.jpg)
@@ -803,6 +827,9 @@ pdf-mac/
 │   ├── TamanoPagina.swift      Cambiar el papel y la escala de cada página
 │   ├── Marcadores.swift        Leer, proponer, editar y guardar el índice
 │   ├── Formularios.swift       Leer y guardar formularios (PDFKit y qpdf)
+│   ├── CreadorFormularios.swift  Escribir y volver a leer los campos de un formulario
+│   ├── EdicionCampos.swift     Alinear, duplicar y repetir campos
+│   ├── BuscadorHuecos.swift    Encontrar los sitios para escribir en un impreso
 │   ├── Anadidos.swift          Textos, marcas, imágenes y flechas sobre la página
 │   ├── Comparador.swift        Comparar el texto e informe de cambios
 │   ├── Anotaciones.swift       Marcas y notas: leer, poner, quitar y listar
@@ -853,7 +880,7 @@ pdf-mac/
 
 ## Pruebas
 
-314 pruebas en 40 grupos, con Swift Testing. Antes de la primera vez hay que
+330 pruebas en 41 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -931,6 +958,8 @@ de la barra lateral.
   algo, por ejemplo los campos de un formulario. Icono nuevo.
 - **0.1.20** (24-dic-2026): Subrayar y comentar, en «Revisar PDF».
 - **0.1.21** (24-dic-2026): Firmar con certificado, en «Seguridad PDF».
+- **0.1.22** (25-dic-2026): Crear formularios, en «Editar PDF». «Rellenar formularios»
+  corrige un defecto de estructura en las copias donde solo se escriben textos.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -1013,8 +1042,17 @@ de la barra lateral.
   guardar una copia con los textos y las listas, o aplanada, pero no una
   editable con casillas u opciones cambiadas. No hace los cálculos ni las
   validaciones que algunos formularios llevan en JavaScript, ni rellena XFA ni
-  firmas digitales. Solo se ha probado con formularios hechos a mano y con
+  firmas digitales. En páginas giradas, PDFKit escribe los textos tumbados. Solo se ha probado con formularios hechos a mano y con
   LibreOffice, no con impresos reales de la Administración.
+- **Crear formularios** no hace cálculos ni validaciones, ni pone botones de enviar o
+  campos de firma. El resultado se ha rellenado con la propia app y con el motor de
+  Chrome, y Poppler y Ghostscript lo muestran bien. Falta probarlo en Acrobat, que no
+  está instalado aquí. Las letras son las de Europa occidental. «Buscar huecos» no
+  propone nada en las celdas vacías de una tabla ni en los escaneos sin texto, y pone
+  casillas sueltas aunque la pregunta sea de elegir una: para eso hay que borrarlas y
+  poner opciones. En páginas giradas, lo que se escriba con Vista Previa o con esta app
+  sale tumbado, porque PDFKit no hace caso del giro; en Chrome sale derecho. En los
+  formularios XFA, los protegidos, los dañados y los certificados no se pueden poner campos.
 - **Añadir texto dibuja encima y no se puede editar después.** Lo añadido
   queda como parte de la página: otro programa no lo deja mover ni corregir,
   y en la app tampoco se puede recuperar al volver a abrir la copia (hay que

@@ -436,6 +436,21 @@ struct PruebasFirmaDigital {
         }
     }
 
+    @Test("Poner campos en un PDF firmado conserva la firma, y avisa de que lo está", arguments: Indice.allCases)
+    fileprivate func camposDespues(indice: Indice) async throws {
+        try await conCarpeta { c in
+            let f = try Ficticios.todos.get()
+            let origen = try await crear("contrato.pdf", en: c, indice: indice), firmado = c.appendingPathComponent("firmado.pdf"), destino = c.appendingPathComponent("campos.pdf")
+            try await FirmaDigital.firmar(origen, con: f.persona, opciones: .init(sitio: .init()), en: firmado)
+            #expect(try await CreadorFormularios.leer(firmado).firmado)
+            let campo = CampoNuevo(clase: .texto, pagina: 0, marco: CGRect(x: 60, y: 300, width: 200, height: 20), nombre: "Nota")
+            try await CreadorFormularios.guardar(firmado, campos: [campo], en: destino)
+            try await entero(destino)
+            let firmas = try await leer(destino)
+            #expect(firmas.map(\.integridad) == [.correcta] && firmas.map(\.llegaAlFinal) == [false])
+        }
+    }
+
     @Test("Protegidos, dañados y certificados sin permiso de cambios: se explica y no se guarda nada")
     func rechazados() async throws {
         try await conCarpeta { c in

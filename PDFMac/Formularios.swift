@@ -190,6 +190,8 @@ enum Formularios {
             if cambianBotones || info.xfa == .hibrido {
                 guard let qpdf else { throw ErrorFormulario.necesitaQpdf }
                 try await ponerBotones(botones, quitarXFA: info.xfa == .hibrido, en: temporal, qpdf: qpdf, carpeta: carpeta)
+            } else if let qpdf {
+                await repasar(temporal, qpdf: qpdf, carpeta: carpeta)
             }
         }
 
@@ -204,6 +206,18 @@ enum Formularios {
         } catch {
             throw ErrorPDF.noSeEscribe(destino.lastPathComponent)
         }
+    }
+
+    /// PDFKit incrusta la letra de los textos sin decir cuánto ocupa (`/Length`). Los
+    /// lectores lo toleran, pero es un error del archivo, y qpdf lo corrige al reescribirlo.
+    /// Si no puede, la copia de PDFKit sigue valiendo.
+    private static func repasar(_ archivo: URL, qpdf: MotorQpdf, carpeta: URL) async {
+        let salida = carpeta.appendingPathComponent(".\(UUID().uuidString)-qpdf.pdf")
+        defer { try? FileManager.default.removeItem(at: salida) }
+        // 3: ha corregido algo.
+        guard let r = try? await qpdf.ejecutar(argumentos: [archivo.path, salida.path]), r.codigo == 0 || r.codigo == 3,
+              let paginas = PDFDocument(url: salida)?.pageCount, paginas == PDFDocument(url: archivo)?.pageCount else { return }
+        _ = try? FileManager.default.replaceItemAt(archivo, withItemAt: salida)
     }
 
     /// Para encontrar el mismo widget en otro documento: página y marco.
