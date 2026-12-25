@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.20 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.21 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -39,6 +39,7 @@ al pie de la barra lateral («Versión 0.1.20 · en desarrollo»).
 - 0.1.18: Procesar varios PDF.
 - 0.1.19: avisos de lo que se pierde en Comprimir y en PDF/A, e icono nuevo.
 - 0.1.20: Subrayar y comentar.
+- 0.1.21: Firmar con certificado.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1660,3 +1661,33 @@ resolver:
 
 Diecisiete pruebas nuevas. Las de páginas giradas y recortadas miran los píxeles, y se
 comprobó que fallan si se cambia el orden de las esquinas.
+
+## Firmar con certificado (24-dic-2026, versión 0.1.21)
+
+Herramienta nueva en «Seguridad PDF» (`Certificados.swift`, `ActualizacionPDF.swift`,
+`FirmaDigital.swift`, `ComprobarFirmas.swift` y `VistaCertificado.swift`).
+
+- **Formato.** `CMSEncoder`, de macOS, no pone la huella del certificado que pide PAdES
+  (`signing-certificate-v2`), así que la firma se monta a mano en DER y macOS solo usa la
+  clave. PAdES pide que la hora vaya en el PDF y no dentro de la firma.
+- **Añadir sin reescribir.** PDFKit y qpdf escriben el archivo entero de nuevo, y eso
+  rompe las firmas anteriores. Lo nuevo se escribe detrás, con un índice de la misma
+  clase que tenía el PDF (tabla u objeto). qpdf solo se usa para leer.
+- **Comprobación.** Se exige que la firma cubra todo menos su propio hueco. Lo cambiado y
+  lo añadido después se cuentan por separado: un PDF firmado dos veces no está alterado.
+  macOS comprueba la confianza con la descarga de internet desactivada.
+- **PDFKit y los recuadros.** En páginas cuyo recorte no empieza en el origen no pinta los
+  campos de firma, pero sí un sello igual en el mismo sitio. Arreglarlo obligaría a tocar
+  el contenido de la página, y otros lectores avisarían de cambios. La app lo dice al guardar. En páginas
+  giradas 180 y 270 grados pasa solo al dibujar la página en una imagen, como hace la
+  vista previa de la app; en el visor de PDFKit se ve bien.
+- **Segunda firma.** El recuadro empezaba encima del anterior; ahora busca un hueco.
+
+Los certificados de las pruebas son inventados, se crean cada vez y no salen de la
+memoria. Aparte se probó una vez con una clave en un llavero temporal. No se ha usado
+ningún certificado real. Poppler (`pdfsig`) se usó a mano como validador ajeno; las
+pruebas automáticas usan el OpenSSL que trae macOS. También se firmó con `pdfsig`, en
+sus dos formatos: la app reconoce esas firmas y firmar encima no las estropea.
+
+Catorce pruebas nuevas: un byte cambiado, dos firmas, certificados caducados o para otra
+cosa, páginas giradas y recortadas, formularios, y PDF protegidos o dañados.

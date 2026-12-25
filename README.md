@@ -2,7 +2,7 @@
 
 <img src="docs/capturas/icono.png" alt="Icono de PDF Mac: una hoja blanca y otra de cristal delante, sobre fondo rojo" width="128">
 
-App nativa para macOS, hecha en SwiftUI, con treinta y una herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con treinta y dos herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -11,8 +11,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.20, en desarrollo. Es un proyecto personal; funciona y
-> tiene 300 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.21, en desarrollo. Es un proyecto personal; funciona y
+> tiene 314 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -59,6 +59,7 @@ fijarse en tildes ni mayúsculas, y Return abre la primera.
 | | Convertir a PDF/A | Formato de archivo para guardar a largo plazo (PDF/A-2b) | Ghostscript, qpdf, veraPDF |
 | Seguridad PDF | Proteger con contraseña | Pone o quita la contraseña y los límites de impresión y copia | qpdf (AES-256) |
 | | Firmar | Dibujas tu firma una vez y la colocas en la página que quieras | PDFKit |
+| | Firmar con certificado | Firma digital con un certificado del Llavero, y comprueba las que ya trae el PDF | Security y qpdf |
 | | Censurar PDF | Tapa nombres, DNI, teléfonos u otras zonas sin que quede nada debajo | PDFKit, Vision |
 | | Limpiar datos ocultos | Quita autor, fechas, comentarios, adjuntos, JavaScript y versiones anteriores que no se ven | qpdf |
 | Editar PDF | Marca de agua | Pone un texto como «CONFIDENCIAL» en todas las páginas | PDFKit |
@@ -85,7 +86,7 @@ cuatro perfiles sin guardar nada, para ver cuánto ocuparía con cada uno.*
   la app se niega a guardar encima de uno de los archivos de entrada. Dónde se
   guarda depende de la herramienta:
   - Junto al original, con un sufijo: OCR (`-ocr`), PDF/A (`-pdfa`), marca de
-    agua (`-marca`), numeración (`-numerado`), firma (`-firmado`),
+    agua (`-marca`), numeración (`-numerado`), firma (`-firmado`), firma con certificado (`-firmado-digital`),
     comentarios (`-comentado`) y contraseñas (`-protegido` o `-sin-contrasena`).
   - Junto al original, con el mismo nombre y extensión `.pdf`: Office a PDF.
   - En la carpeta que elijas: Comprimir (`-comprimido`), Procesar varios PDF
@@ -117,12 +118,12 @@ Programas externos, según las herramientas que quieras usar:
 | Programa | Para qué | Instalación | Tamaño aprox. |
 |---|---|---|---|
 | Ghostscript | Comprimir, Reparar y PDF/A, también en «Procesar varios PDF» | `brew install ghostscript` | 200 MB |
-| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios y limpiar datos ocultos | `brew install qpdf` | 20 MB |
+| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios, limpiar datos ocultos y firmar con certificado | `brew install qpdf` | 20 MB |
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
 Unir, dividir, rotar, organizar, OCR, PDF ↔ imagen, PDF a Markdown,
-extraer tablas, PDF a Word, marca de agua, numeración y firma solo usan frameworks de macOS: funcionan sin instalar nada.
+extraer tablas, PDF a Word, marca de agua, numeración y firma dibujada solo usan frameworks de macOS: funcionan sin instalar nada.
 Si falta un programa, la app avisa con el comando para instalarlo. Sin
 veraPDF, PDF/A convierte igualmente pero marca el resultado como «sin validar».
 
@@ -669,8 +670,30 @@ Vista Previa no abre PDF cuya contraseña lleve tildes o eñes.
 Dibujas la firma una vez con el ratón o el trackpad y se guarda como trazos
 vectoriales. Luego eliges página, tamaño y color (negro o azul) y la arrastras
 sobre la vista previa. Es una imagen de tu firma, **no una firma digital con
-certificado**: no sirve donde se exija firma electrónica, y si el PDF ya tenía
-una firma digital, la pierde.
+certificado** (para eso está la herramienta siguiente): no sirve donde se exija
+firma electrónica, y si el PDF ya tenía una firma digital, la pierde.
+
+### Firmar con certificado
+
+![Firmar con certificado un PDF ficticio que ya tenía otra firma](docs/capturas/certificado.jpg)
+
+Firma digital con un certificado que ya esté en el Llavero, como el de la FNMT. La
+app enseña los que hay, con su emisor y su caducidad, y aparta los que no sirven
+diciendo por qué. La clave no sale del Llavero: es macOS quien firma y quien pide
+permiso para usarla.
+
+La firma puede ser invisible o llevar un recuadro con el nombre, la fecha y, si
+quieres, el motivo, el lugar y tu firma dibujada. **El DNI no se escribe en la
+página, pero suele ir dentro del certificado**, y quien reciba el PDF puede verlo
+en los detalles de la firma. La app lo avisa antes de firmar.
+
+El formato es PAdES básico (B-B), el europeo para firmar PDF. Se añade al final del archivo sin
+tocar lo anterior, así que un PDF puede llevar varias firmas y todas siguen
+valiendo.
+
+Al abrir un PDF ya firmado se ve quién lo firmó, cuándo dice que lo hizo, si ha
+cambiado después y si macOS reconoce a quien emitió el certificado. No se consulta
+internet: no hay sello de tiempo oficial ni se sabe si un certificado está anulado.
 
 ### Censurar PDF
 
@@ -801,6 +824,10 @@ pdf-mac/
 │   ├── ConversorPDFA.swift     PDF/A con qpdf, Ghostscript y veraPDF
 │   ├── Contrasenas.swift       Proteger y quitar contraseñas con qpdf
 │   ├── Firma.swift             Firma dibujada: trazos, colocación y guardado
+│   ├── Certificados.swift      Leer certificados del Llavero y firmar con ellos
+│   ├── ActualizacionPDF.swift  Añadir objetos a un PDF sin tocar lo que había
+│   ├── FirmaDigital.swift      Firma con certificado y su recuadro
+│   ├── ComprobarFirmas.swift   Comprobar las firmas que ya trae un PDF
 │   ├── IconoApp.icon           Icono por capas (se edita con Icon Composer)
 │   └── Herramientas/           Una vista por herramienta
 ├── PDFMacTests/                Pruebas con Swift Testing
@@ -826,7 +853,7 @@ pdf-mac/
 
 ## Pruebas
 
-300 pruebas en 39 grupos, con Swift Testing. Antes de la primera vez hay que
+314 pruebas en 40 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -903,6 +930,7 @@ de la barra lateral.
 - **0.1.19** (24-dic-2026): «Comprimir» y «Convertir a PDF/A» avisan si la copia pierde
   algo, por ejemplo los campos de un formulario. Icono nuevo.
 - **0.1.20** (24-dic-2026): Subrayar y comentar, en «Revisar PDF».
+- **0.1.21** (24-dic-2026): Firmar con certificado, en «Seguridad PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -954,7 +982,15 @@ de la barra lateral.
 - **Procesar varios PDF** va de uno en uno y no recuerda la lista: al volver a la
   pantalla principal se cancela lo que quede. No admite contraseñas ni el perfil
   Personalizado. La tanda más larga probada es de 50 PDF pequeños.
-- **La firma no es una firma digital** con certificado.
+- **Firmar con certificado** se ha probado con certificados inventados, y dan sus
+  firmas por buenas OpenSSL y Poppler. Falta probarlo con un certificado real y
+  pasar el resultado por AutoFirma o VALIDe. El DNI electrónico solo funcionará si
+  macOS lo enseña como un certificado más; no se ha podido probar. No firma PDF
+  protegidos ni dañados. En páginas recortadas cuyo recorte no empieza en la
+  esquina, PDFKit no enseña los recuadros de firma, los haga quien los haga, así que
+  puede pasar en Vista Previa; el Finder y Poppler sí los enseñan, y la firma vale igual.
+  La vista previa de la app tampoco enseña los recuadros que ya hubiera en algunas
+  páginas giradas.
 - **El folleto** no se ha probado en papel: el orden está comprobado en el
   archivo, sin imprimirlo ni doblarlo.
 - **Cambiar tamaño tampoco borra** lo que ya estaba recortado ni lo que se

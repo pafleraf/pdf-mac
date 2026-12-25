@@ -113,10 +113,14 @@ enum Firmar {
     /// Rectángulo de la firma en la página tal como se ve (puntos, y hacia
     /// abajo). Siempre dentro de la página, por pequeño que sea el lado.
     static func marco(_ firma: Firma, opciones: OpcionesFirma, en visible: CGSize) -> CGRect {
+        marco(proporcion: firma.proporcion, opciones: opciones, en: visible)
+    }
+
+    static func marco(proporcion: CGFloat, opciones: OpcionesFirma, en visible: CGSize) -> CGRect {
         var ancho = visible.width * min(max(opciones.ancho, anchos.lowerBound), anchos.upperBound)
         // Una firma muy alta no puede pasar del 90 % del alto.
-        ancho = min(ancho, visible.height * 0.9 / firma.proporcion)
-        let alto = ancho * firma.proporcion
+        ancho = min(ancho, visible.height * 0.9 / proporcion)
+        let alto = ancho * proporcion
         let x = min(max(opciones.centro.x * visible.width - ancho / 2, 0), visible.width - ancho)
         let y = min(max(opciones.centro.y * visible.height - alto / 2, 0), visible.height - alto)
         return CGRect(x: x, y: y, width: ancho, height: alto)

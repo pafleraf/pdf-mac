@@ -57,6 +57,7 @@ struct VistaPrincipal: View {
                         case .comparar: VistaComparar()
                         case .anotar: VistaAnotar()
                         case .firmar: VistaFirmar()
+                        case .certificado: VistaCertificado()
                         }
                     }
             }

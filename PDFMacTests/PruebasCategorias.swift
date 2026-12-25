@@ -4,16 +4,16 @@ import Testing
 @testable import PDF_Mac
 
 @Suite struct PruebasCategorias {
-    @Test func todosMuestraLasTreintaYUnaEnSuOrden() {
+    @Test func todosMuestraLasTreintaYDosEnSuOrden() {
         #expect(Herramienta.lista(nil) == Herramienta.allCases)
-        #expect(Herramienta.lista(nil).count == 31)
+        #expect(Herramienta.lista(nil).count == 32)
     }
 
     @Test func cadaCategoriaTieneLasSuyas() {
         #expect(Herramienta.lista(.ordenar) == [.unir, .dividir, .rotar, .organizar, .hojas])
         #expect(Herramienta.lista(.optimizar) == [.comprimir, .reparar, .ocr, .lotes])
         #expect(Herramienta.lista(.convertir) == [.pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .tablas, .pdfAWord, .pdfA])
-        #expect(Herramienta.lista(.seguridad) == [.proteger, .firmar, .censurar, .limpiar])
+        #expect(Herramienta.lista(.seguridad) == [.proteger, .firmar, .certificado, .censurar, .limpiar])
         #expect(Herramienta.lista(.editar) == [.marcaDeAgua, .numerar, .recortar, .tamano, .marcadores, .rellenar, .anadirTexto])
         #expect(Herramienta.lista(.revisar) == [.comparar, .anotar])
         #expect(Categoria.allCases.map(\.nombre) == ["Ordenar PDF", "Optimizar PDF", "Convertir PDF", "Seguridad PDF", "Editar PDF", "Revisar PDF"])

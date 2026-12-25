@@ -17,7 +17,9 @@ struct VistaFirmar: View {
                 HSplitView {
                     ajustes(origen)
                         .frame(minWidth: 320, idealWidth: 360)
-                    PaginaParaFirmar(url: origen, firma: firma, opciones: $opciones)
+                    PaginaParaColocar(url: origen, proporcion: firma?.proporcion, opciones: $opciones) { tamano in
+                        firma.map { [($0.camino(en: CGRect(origin: .zero, size: tamano)), opciones.color.cg)] } ?? []
+                    }
                         .frame(minWidth: 280)
                 }
             } else {
@@ -87,7 +89,7 @@ struct VistaFirmar: View {
                     .foregroundStyle(.secondary)
             }
             Section {
-                Text("Es una firma dibujada, sin certificado digital. Se guarda solo en este Mac. Si el PDF ya tenía una firma digital, la copia firmada la pierde.")
+                Text("Es una firma dibujada, sin certificado digital (para eso está «Firmar con certificado»). Se guarda solo en este Mac. Si el PDF ya tenía una firma digital, la copia firmada la pierde.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -135,11 +137,14 @@ struct VistaFirmar: View {
 // MARK: - Página con la firma encima
 
 /// La página se dibuja una vez por cambio de página; la firma va encima en
-/// SwiftUI con el mismo camino que irá al PDF, así que arrastrar es inmediato.
-private struct PaginaParaFirmar: View {
+/// SwiftUI con los mismos caminos que irán al PDF, así que arrastrar es inmediato.
+struct PaginaParaColocar: View {
     let url: URL
-    let firma: Firma?
+    /// Alto entre ancho de lo que se coloca; nil si no hay nada que colocar.
+    let proporcion: CGFloat?
     @Binding var opciones: OpcionesFirma
+    /// El dibujo en el tamaño que tendrá en la página, desde la esquina superior izquierda.
+    let caminos: (CGSize) -> [(camino: CGPath, color: CGColor)]
     @State private var imagen: CGImage?
     @State private var visible = CGSize(width: 1, height: 1)
     @State private var error: String?
@@ -188,12 +193,15 @@ private struct PaginaParaFirmar: View {
     private var capa: some View {
         GeometryReader { geo in
             let escala = geo.size.width / visible.width
-            if let firma {
-                let marco = Firmar.marco(firma, opciones: opciones, en: visible)
+            if let proporcion {
+                let marco = Firmar.marco(proporcion: proporcion, opciones: opciones, en: visible)
                 let enVista = CGRect(x: marco.minX * escala, y: marco.minY * escala,
                                      width: marco.width * escala, height: marco.height * escala)
                 ZStack(alignment: .topLeading) {
-                    Path(firma.camino(en: enVista)).fill(Color(cgColor: opciones.color.cg))
+                    let alSitio = CGAffineTransform(translationX: enVista.minX, y: enVista.minY).scaledBy(x: escala, y: escala)
+                    ForEach(Array(caminos(marco.size).enumerated()), id: \.offset) { _, trazo in
+                        Path(trazo.camino).applying(alSitio).fill(Color(cgColor: trazo.color))
+                    }
                     Path(enVista.insetBy(dx: -4, dy: -4))
                         .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
