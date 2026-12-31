@@ -261,7 +261,7 @@ enum TamanoPagina {
         let json = FileManager.default.temporaryDirectory.appendingPathComponent("tamano-\(id).json")
         let temporal = carpeta.appendingPathComponent(".\(id).pdf")
         defer { for url in [json, temporal] { try? FileManager.default.removeItem(at: url) } }
-        try JSONSerialization.data(withJSONObject: ["qpdf": [parche.cabecera, parche.cambios]]).write(to: json)
+        try JSONSerialization.data(withJSONObject: ["qpdf": [parche.cabecera, parche.cambios]], options: .withoutEscapingSlashes).write(to: json)
         let (codigo, salida) = try await motor.ejecutar(argumentos: [origen.path, "--update-from-json=\(json.path)", temporal.path])
         guard codigo == 0 || codigo == 3, FileManager.default.fileExists(atPath: temporal.path) else {
             throw ErrorTamano.qpdfFallo(Limpieza.ultimaLinea(salida))

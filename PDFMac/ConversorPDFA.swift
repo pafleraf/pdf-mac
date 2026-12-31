@@ -136,7 +136,7 @@ enum ReparadorTexto {
             cambios,
         ]]
         let cambiosJSON = carpeta.appendingPathComponent("cambios.json")
-        try JSONSerialization.data(withJSONObject: actualizacion).write(to: cambiosJSON)
+        try JSONSerialization.data(withJSONObject: actualizacion, options: .withoutEscapingSlashes).write(to: cambiosJSON)
         let (escritura, _) = try await motor.ejecutar(argumentos: [
             origen.path, "--update-from-json=\(cambiosJSON.path)", destino.path,
         ])

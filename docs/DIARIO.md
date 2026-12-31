@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.26 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.27 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -45,6 +45,7 @@ al pie de la barra lateral («Versión 0.1.26 · en desarrollo»).
 - 0.1.24: sesión de edición: avisos de cambios sin guardar, deshacer y rehacer.
 - 0.1.25: avisos al volver atrás, al cerrar la ventana y al salir de la app.
 - 0.1.26: Traducir PDF.
+- 0.1.27: Editar texto.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1846,3 +1847,31 @@ campo se deshace de una vez), pasar de página y guardar. También los avisos de
 de texto que no cabe, y la pregunta al volver atrás, al ir a «Ajustes» y al salir, que borran la
 copia temporal. Sin probar: descargar idiomas, el modo rápido, otros pares de idiomas, un
 guardado fallido y PDF reales.
+
+## Editar texto (31-dic-2026, versión 0.1.27)
+
+Usa lo de «Traducir», pero quita solo los textos corregidos.
+
+- **Quitar uno sin mover los demás.** Una orden que escribe letras mueve lo que va detrás, así
+  que se corta la cadena entera de órdenes seguidas sin cambio de posición. En 57 textos de seis
+  PDF de prueba, 55 se separaban así. Los otros dos salían de una sola orden («Nombre:» y sus
+  guiones): esos se quitan y se vuelven a escribir juntos.
+- **Comprobarlo.** Al elegir un texto se compara la página con él y sin él. Se repite al guardar,
+  y el resultado se compara con lo que se veía en la app. La tolerancia depende de cuánto se
+  ha escrito, porque con una fija fallaban copias idénticas a la vista.
+- **Guardar.** PDFKit redacta de nuevo todas las páginas, también las que no se tocan. La capa de
+  qpdf (`--overlay`) desplaza el contenido en páginas giradas con recorte. El texto se añade
+  como un grupo con la matriz de la página, y las demás quedan byte a byte.
+- **Fallo encontrado.** Swift escribe `/` como `\/` en el JSON y qpdf no lo admite dentro de los
+  datos en base64. Según el contenido, «Traducir» fallaba con un error de qpdf. Corregido ahí,
+  en «Cambiar tamaño» y en PDF/A, con una prueba que falla sin el arreglo.
+- **Primera vez.** Vision compila su modelo para cada app nueva. En una copia de pruebas con otro
+  identificador tardó más de 20 s; después, entre 1 y 5. La pantalla de espera lo dice.
+
+Doce pruebas nuevas. A mano, con documentos inventados: alargar un párrafo con negrita y cursiva,
+reducir la letra, borrar un título, deshacer, rehacer y guardar; una celda blanca sobre azul,
+«Nombre: ____», una página escaneada, un guardado fallido y la pregunta al cambiar de archivo y
+al salir, que borra la copia temporal; cursiva y tamaño. Además, 49 páginas de PDF ficticios
+guardadas con un cambio y con muchos a la vez, sin ningún rechazo. Sin probar a mano: el
+resalte al pasar el ratón, el selector de color, un PDF firmado,
+documentos de muchas páginas y PDF reales.

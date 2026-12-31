@@ -30,6 +30,8 @@ final class LectorDibujos {
         var rumbo: CGVector
         var tamano: CGFloat
         var fuente: FuentePropia
+        /// El nombre que le da el PDF, sin el prefijo de las recortadas.
+        var nombre = ""
     }
 
     private(set) var tramos: [Tramo] = []
@@ -42,6 +44,7 @@ final class LectorDibujos {
         var ctm = CGAffineTransform.identity
         var recorte = CGRect.infinite
         var fuente: FuentePropia?
+        var nombre = ""
         var tamano: CGFloat = 0
         var interlinea: CGFloat = 0
     }
@@ -117,7 +120,7 @@ final class LectorDibujos {
         let largo = hypot(m.a, m.b)
         guard largo > 0 else { return }
         tramos.append(Tramo(inicio: CGPoint(x: m.tx, y: m.ty), rumbo: CGVector(dx: m.a / largo, dy: m.b / largo),
-                            tamano: abs(estado.tamano) * hypot(m.c, m.d), fuente: fuente))
+                            tamano: abs(estado.tamano) * hypot(m.c, m.d), fuente: fuente, nombre: estado.nombre))
     }
 
     private func elegirFuente(_ nombre: UnsafePointer<CChar>, _ tamano: CGFloat, _ escaner: CGPDFScannerRef) {
@@ -128,6 +131,8 @@ final class LectorDibujos {
         let fuente = fuentes[dic] ?? FuentePropia(dic)
         fuentes[dic] = fuente
         estado.fuente = fuente
+        var base: UnsafePointer<CChar>?
+        estado.nombre = CGPDFDictionaryGetName(dic, "BaseFont", &base) ? base.map { FuentePropia.sinPrefijo(String(cString: $0)) } ?? "" : ""
     }
 
     // MARK: Imágenes y grupos
@@ -295,6 +300,12 @@ struct FuentePropia: Equatable, Sendable {
     var cursiva = false
     var serif = false
 
+    /// «ABCDEF+Georgia» es Georgia con solo algunas letras.
+    static func sinPrefijo(_ nombre: String) -> String {
+        let partes = nombre.split(separator: "+", maxSplits: 1)
+        return partes.count == 2 && partes[0].count == 6 ? String(partes[1]) : nombre
+    }
+
     init(nombre: String, rasgos: Int = 0) {
         let n = (nombre.split(separator: "+").last.map(String.init) ?? nombre).lowercased()
         func contiene(_ partes: [String]) -> Bool { partes.contains { n.contains($0) } }
@@ -328,7 +339,9 @@ struct BuscadorFuentes {
     init(_ pagina: PDFPage) { tramos = pagina.pageRef.map { LectorDibujos($0).tramos } ?? [] }
 
     /// `centro` va en puntos de la página sin girar.
-    mutating func fuente(en centro: CGPoint) -> FuentePropia? {
+    mutating func fuente(en centro: CGPoint) -> FuentePropia? { tramo(en: centro)?.fuente }
+
+    mutating func tramo(en centro: CGPoint) -> LectorDibujos.Tramo? {
         // En la misma línea sirven los mismos candidatos.
         if centro.x != ultimo.x, centro.y != ultimo.y {
             ultimo = centro
@@ -343,7 +356,7 @@ struct BuscadorFuentes {
             let avance = (centro.x - t.inicio.x) * t.rumbo.dx + (centro.y - t.inicio.y) * t.rumbo.dy
             if avance > -0.1 * t.tamano, avance < distancia { (mejor, distancia) = (t, avance) }
         }
-        return mejor?.fuente
+        return mejor
     }
 }
 

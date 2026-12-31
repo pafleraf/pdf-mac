@@ -105,6 +105,16 @@ struct PruebasQuitarTexto {
         #expect(distintos(antes, despues, fuera: CGRect(x: 15, y: 140, width: 240, height: 135)) == 0)
     }
 
+    @Test("Quita el texto aunque los datos de la página den barras en base64")
+    func barras() async throws {
+        let dir = try carpeta(), url = dir.appendingPathComponent("a.pdf")
+        // Con tres desplazamientos, alguno de los «?» cae donde da una barra.
+        try paginas(["", " ", "  "].map { "%\($0)????\nBT /F1 12 Tf 20 200 Td (Que?) Tj ET 20 90 50 5 re f" }, en: url)
+        let (sin, r) = try await quitar(url, [0, 1, 2])
+        #expect(r == [0: .quitado, 1: .quitado, 2: .quitado])
+        for p in 0..<3 { #expect(textoDe(sin, p).isEmpty) }
+    }
+
     @Test("Un grupo que comparten dos páginas solo cambia en la que se pide")
     func grupoCompartido() async throws {
         let dir = try carpeta(), url = dir.appendingPathComponent("a.pdf")
@@ -189,15 +199,15 @@ private final class TraductorDeMentira: Traductor, @unchecked Sendable {
 @Suite("Traducir PDF")
 @MainActor
 struct PruebasTraducir {
-    private func preparar(_ url: URL, _ paginas: [Int] = [0]) async throws -> DocumentoTraducible {
+    private func preparar(_ url: URL, _ paginas: [Int] = [0]) async throws -> DocumentoEnBloques {
         try await Traduccion.preparar(url, paginas: paginas, en: url.deletingLastPathComponent())
     }
 
-    private func bloque(_ d: DocumentoTraducible, _ t: String) throws -> BloqueTexto {
+    private func bloque(_ d: DocumentoEnBloques, _ t: String) throws -> BloqueTexto {
         try #require(d.bloques.first { BloqueTexto.plano($0.original).contains(t) }, "falta «\(t)» en \(d.bloques.map { BloqueTexto.plano($0.original) })")
     }
 
-    private func traducidos(_ d: DocumentoTraducible, _ hacer: @escaping @Sendable (String) -> String) async throws -> [BloqueTexto] {
+    private func traducidos(_ d: DocumentoEnBloques, _ hacer: @escaping @Sendable (String) -> String) async throws -> [BloqueTexto] {
         var b = d.bloques
         try await Traduccion.traducir(b, con: TraductorDeMentira(hacer)) { ids, t in for i in ids { b[i].texto = t } }
         return b
@@ -322,5 +332,198 @@ struct PruebasTraducir {
         #expect(Set(d.bloques.map(\.pagina)) == [0])
         await #expect(throws: ErrorTraduccion.nadaQueTraducir("a.pdf", nil)) { try await preparar(url, [1, 2]) }
         await #expect(throws: ErrorTraduccion.nadaQueTraducir("a.pdf", .tumbada)) { try await preparar(url, [3]) }
+    }
+}
+
+@Suite("Editar texto")
+@MainActor
+struct PruebasEditarTexto {
+    private let motor = MotorQpdf.localizar()
+
+    private func leer(_ url: URL, _ pagina: Int = 0) async throws -> PaginaEditable {
+        try await EdicionTexto.leer(url, pagina: pagina, en: url.deletingLastPathComponent())
+    }
+
+    private func bloque(_ p: PaginaEditable, _ t: String) throws -> BloqueTexto {
+        try #require(p.bloques.first { BloqueTexto.plano($0.original).contains(t) }, "falta «\(t)» en \(p.bloques.map { BloqueTexto.plano($0.original) })")
+    }
+
+    private func cambio(_ b: BloqueTexto, _ nuevo: String) -> CambioTexto {
+        var c = CambioTexto(b)
+        c.escribir(nuevo, siVacio: TrozoTexto(texto: ""))
+        return c
+    }
+
+    /// Las órdenes de dibujo de una página, tal cual.
+    private func contenido(_ url: URL, _ pagina: Int) -> Data? {
+        var flujo: CGPDFStreamRef?, formato = CGPDFDataFormat.raw
+        guard let d = CGPDFDocument(url as CFURL)?.page(at: pagina + 1)?.dictionary, CGPDFDictionaryGetStream(d, "Contents", &flujo), let flujo else { return nil }
+        return CGPDFStreamCopyData(flujo, &formato) as Data?
+    }
+
+    /// Guarda cambiando los textos que contienen cada clave.
+    private func guardar(_ url: URL, _ p: PaginaEditable, _ nuevos: [String: String]) async throws -> URL {
+        let destino = url.deletingLastPathComponent().appendingPathComponent("editado-\(UUID().uuidString).pdf")
+        var cambios: [ClaveTexto: CambioTexto] = [:]
+        for (t, n) in nuevos {
+            let b = try bloque(p, t)
+            cambios[ClaveTexto(pagina: p.pagina, bloque: b.id)] = cambio(b, n)
+        }
+        try await EdicionTexto.guardar(url, paginas: [p], cambios: cambios, en: destino)
+        return destino
+    }
+
+    private let muestra = """
+        0.1 0.2 0.6 rg 0 250 400 50 re f BT 1 1 1 rg /F1 18 Tf 1 0 0 1 30 268 Tm (Informe anual) Tj ET
+        0 g BT /F1 11 Tf 14 TL 30 225 Td (La biblioteca imaginaria abre sus puertas a los) Tj T* (visitantes el lunes por la manana y las cierra) Tj (muy tarde.) ' ET
+        BT /F1 11 Tf 1 0 0 1 30 150 Tm (Fecha: 3 de mayo) Tj ET BT /F1 11 Tf 1 0 0 1 220 150 Tm (Sala 12) Tj ET
+        q 1 0 0 RG 20 100 m 380 100 l S Q /G1 Do
+        """
+
+    @Test("Numera los escritos con su sitio, también dentro de un grupo, y quita solo los que se piden")
+    func escritos() async throws {
+        let url = try carpeta().appendingPathComponent("a.pdf"), sin = url.deletingLastPathComponent().appendingPathComponent("sin.pdf")
+        try paginas(["BT /F1 10 Tf 12 TL 30 200 Td (Uno) Tj ( seguido) Tj T* (Dos) Tj (Tres) ' 0 -20 TD (Cuatro) Tj T* (Cinco) Tj ET q 2 0 0 2 10 10 cm /G1 Do Q"], en: url)
+        let motor = try #require(motor)
+        let e = try await QuitarTexto.escritos(url, pagina: 0, motor: motor)
+        #expect(e.map(\.inicio) == [CGPoint(x: 30, y: 200), .init(x: 30, y: 188), .init(x: 30, y: 176), .init(x: 30, y: 156), .init(x: 30, y: 136), .init(x: 50, y: 50)])
+        #expect(e.map(\.tamano) == [10, 10, 10, 10, 10, 24])
+        let r = try await QuitarTexto.quitar(url, paginas: [0], solo: [0: [0, 3, 5]], en: sin, motor: motor)
+        #expect(r == [0: .quitado])
+        #expect(textoDe(sin).split(whereSeparator: \.isWhitespace) == ["Dos", "Tres", "Cinco"])
+    }
+
+    @Test("Solo cambia el texto corregido: lo demás, la otra página y el original quedan igual")
+    func soloEse() async throws {
+        let url = try carpeta().appendingPathComponent("a.pdf")
+        try paginas([muestra, "/G1 Do " + muestra], en: url)
+        let antes = try Data(contentsOf: url), p = try await leer(url)
+        #expect(p.intacta == nil)
+        for b in p.bloques { #expect(try await EdicionTexto.seSepara(p, b.id), "\(BloqueTexto.plano(b.original))") }
+        let hecho = try await guardar(url, p, ["Fecha": "Fecha: 14 de junio"])
+        let t = textoDe(hecho)
+        #expect(t.contains("Fecha: 14 de junio") && t.contains("Sala 12") && t.contains("biblioteca imaginaria"))
+        #expect(!t.contains("3 de mayo"))
+        #expect(distintos(try puntos(url), try puntos(hecho)) > 20)
+        #expect(distintos(try puntos(url), try puntos(hecho), fuera: CGRect(x: 28, y: 145, width: 110, height: 17)) == 0)
+        #expect(distintos(try puntos(url, 1), try puntos(hecho, 1)) == 0)
+        #expect(contenido(hecho, 1) == contenido(url, 1))
+        #expect(PDFDocument(url: hecho)?.outlineRoot?.child(at: 0)?.label == "Inicio")
+        #expect(try Data(contentsOf: url) == antes)
+    }
+
+    @Test("Cambia a la vez la primera y la última página y deja igual la de en medio")
+    func variasPaginas() async throws {
+        let url = try carpeta().appendingPathComponent("a.pdf")
+        // Cada una con sus textos en otro orden, para que no valga la numeración de otra.
+        try paginas(["BT /F1 12 Tf 30 200 Td (Aparte uno) Tj ET " + muestra, muestra, "/G1 Do BT /F1 12 Tf 30 60 Td (Aviso final) Tj ET BT /F1 12 Tf 200 60 Td (Se queda) Tj ET"], en: url)
+        let hojas = [try await leer(url, 2), try await leer(url, 0)]
+        let final = try bloque(hojas[0], "Aviso"), fecha = try bloque(hojas[1], "Fecha"), destino = url.deletingLastPathComponent().appendingPathComponent("b.pdf")
+        try await EdicionTexto.guardar(url, paginas: hojas, cambios: [ClaveTexto(pagina: 2, bloque: final.id): cambio(final, "Nota nueva"),
+                                                                      ClaveTexto(pagina: 0, bloque: fecha.id): cambio(fecha, "Fecha: 14 de junio")], en: destino)
+        let t = (0..<3).map { textoDe(destino, $0) }
+        #expect(t[0].contains("14 de junio") && !t[0].contains("3 de mayo") && t[0].contains("Aparte uno") && !t[0].contains("Nota"))
+        #expect(t[2].contains("Nota nueva") && !t[2].contains("Aviso") && t[2].contains("Se queda") && !t[2].contains("junio"))
+        #expect(contenido(destino, 1) == contenido(url, 1) && t[1] == textoDe(url, 1))
+        #expect(distintos(try puntos(url, 2), try puntos(destino, 2), fuera: final.marco.insetBy(dx: -8, dy: -4)) == 0)
+    }
+
+    @Test("Cambia un párrafo de varias líneas y borra un texto entero")
+    func parrafoYBorrado() async throws {
+        let url = try carpeta().appendingPathComponent("a.pdf")
+        try paginas([muestra], en: url)
+        let p = try await leer(url), parrafo = try bloque(p, "biblioteca")
+        #expect(parrafo.lineas == 3)
+        let hecho = try await guardar(url, p, ["biblioteca": BloqueTexto.plano(parrafo.original).replacingOccurrences(of: "lunes", with: "martes"), "Sala 12": ""])
+        let t = textoDe(hecho)
+        #expect(t.contains("martes") && !t.contains("lunes") && !t.contains("Sala"))
+        #expect(t.contains("Grupo comun"))
+        #expect(distintos(try puntos(url), try puntos(hecho), fuera: CGRect(x: 28, y: 145, width: 340, height: 95)) == 0)
+    }
+
+    @Test("Con la página girada, lo nuevo sale derecho y en su sitio", arguments: [90, 180, 270])
+    func girada(_ giro: Int) async throws {
+        let url = try carpeta().appendingPathComponent("a.pdf")
+        let (c, s) = [90: (0, 1), 180: (-1, 0), 270: (0, -1)][giro]!
+        try paginas(["BT /F1 12 Tf \(c) \(s) \(-s) \(c) 200 150 Tm (Derecho uno) Tj ET BT /F1 12 Tf \(c) \(s) \(-s) \(c) \(200 - 40 * s) \(150 + 40 * c) Tm (Otro texto) Tj ET"],
+                    extra: "/Rotate \(giro) /CropBox [20 30 380 290] \(giro == 90 ? "/TrimBox [30 50 370 280]" : "")", en: url)
+        let p = try await leer(url), b = try bloque(p, "Derecho")
+        #expect(try await EdicionTexto.seSepara(p, b.id))
+        let hecho = try await guardar(url, p, ["Derecho": "Derecho dos"])
+        #expect(textoDe(hecho).contains("Derecho dos") && textoDe(hecho).contains("Otro texto"))
+        #expect(distintos(try puntos(url), try puntos(hecho), fuera: b.marco.insetBy(dx: -4, dy: -4)) == 0)
+    }
+
+    @Test("Dos textos escritos de una vez se vuelven a escribir los dos")
+    func compartido() async throws {
+        let url = try carpeta().appendingPathComponent("a.pdf")
+        try paginas(["BT /F1 12 Tf 30 200 Td [(Nombre) -6000 (Edad)] TJ ET BT /F1 12 Tf 30 150 Td (Aparte) Tj ET"], en: url)
+        let p = try await leer(url), nombre = try bloque(p, "Nombre"), edad = try bloque(p, "Edad")
+        #expect(p.companeros[nombre.id] == [nombre.id, edad.id])
+        #expect(p.companeros[try bloque(p, "Aparte").id]?.count == 1)
+        let t = textoDe(try await guardar(url, p, ["Nombre": "Apellido"]))
+        #expect(t.contains("Apellido") && t.contains("Edad") && t.contains("Aparte") && !t.contains("Nombre"))
+    }
+
+    @Test("Una negrita hecha escribiendo dos veces se quita entera")
+    func negritaFalsa() async throws {
+        let url = try carpeta().appendingPathComponent("a.pdf")
+        try paginas(["BT /F1 12 Tf 30 200 Td (Importante) Tj ET BT /F1 12 Tf 30.3 200 Td (Importante) Tj ET BT /F1 12 Tf 30 150 Td (Aparte) Tj ET"], en: url)
+        let p = try await leer(url)
+        for b in p.bloques { #expect(try await EdicionTexto.seSepara(p, b.id), "\(BloqueTexto.plano(b.original))") }
+    }
+
+    @Test("Si al quitar un texto cambia otra cosa, lo dice y no guarda")
+    func noSeSepara() async throws {
+        let url = try carpeta().appendingPathComponent("a.pdf")
+        try paginas([muestra], en: url)
+        var p = try await leer(url)
+        let fecha = try bloque(p, "Fecha"), sala = try bloque(p, "Sala 12"), destino = url.deletingLastPathComponent().appendingPathComponent("no.pdf")
+        let clave = ClaveTexto(pagina: 0, bloque: fecha.id), bueno = p.escritos[fecha.id]!
+        // De más: se llevaría también la sala. De menos: el texto viejo seguiría debajo.
+        for malo in [bueno.union(p.escritos[sala.id]!), p.escritos[sala.id]!, []] {
+            p.escritos[fecha.id] = malo
+            #expect(try await !EdicionTexto.seSepara(p, fecha.id))
+            await #expect(throws: ErrorEdicionTexto.noSeSepara(pagina: 1)) {
+                try await EdicionTexto.guardar(url, paginas: [p], cambios: [clave: cambio(fecha, "Hoy")], en: destino)
+            }
+            #expect(!FileManager.default.fileExists(atPath: destino.path))
+        }
+    }
+
+    @Test("Dice por qué no se puede editar una página, y una con solo cifras sí")
+    func intactas() async throws {
+        let url = try carpeta().appendingPathComponent("a.pdf")
+        try paginas(["BT /F1 12 Tf 30 200 Td (1.250) Tj ET", "0.8 g 0 0 400 300 re f BT 3 Tr /F1 12 Tf 20 200 Td (Reconocido) Tj ET",
+                     "0.5 g 10 10 50 50 re f", "BT /F1 12 Tf 0 1 -1 0 200 40 Tm (Palabras tumbadas en la pagina) Tj ET"], en: url)
+        var motivos: [MotivoIntacta?] = []
+        for i in 0..<4 { motivos.append(try await leer(url, i).intacta) }
+        #expect(motivos == [nil, .escaneada, .sinTexto, .tumbada])
+        #expect(textoDe(try await guardar(url, try await leer(url), ["1.250": "1.300"])).contains("1.300"))
+    }
+
+    @Test("Lo escrito toma el estilo de al lado y lo demás conserva el suyo")
+    func estilos() {
+        var c = CambioTexto(BloqueTexto(id: 0, pagina: 0, original: [], texto: [.init(texto: "El "), .init(texto: "lunes", negrita: true), .init(texto: " abre")], marco: .zero, hueco: .zero,
+                                        base: 0, tamano: 10, interlinea: 12, lineas: 1, serif: false, alineacion: .izquierda))
+        c.escribir("El lunes 4 abre", siVacio: .init(texto: ""))
+        #expect(c.texto == [.init(texto: "El "), .init(texto: "lunes 4", negrita: true), .init(texto: " abre")] || c.texto == [.init(texto: "El "), .init(texto: "lunes", negrita: true), .init(texto: " 4 abre")])
+        c.escribir("El lunes 4 cierra", siVacio: .init(texto: ""))
+        #expect(c.plano == "El lunes 4 cierra" && c.texto.contains { $0.negrita && $0.texto.hasPrefix("lunes") })
+        c.poner(negrita: true)
+        #expect(c.texto == [.init(texto: "El lunes 4 cierra", negrita: true)])
+        c.escribir("", siVacio: .init(texto: ""))
+        #expect(c.texto.isEmpty)
+        c.escribir("Nuevo", siVacio: .init(texto: "", cursiva: true))
+        #expect(c.texto == [.init(texto: "Nuevo", cursiva: true)])
+    }
+
+    @Test("Usa la letra del PDF si está en el Mac, y no una parecida sin decirlo")
+    func letra() {
+        #expect(EdicionTexto.instalada("Georgia-Bold") == "Georgia-Bold")
+        #expect(EdicionTexto.instalada("Arial,Bold") == "ArialMT")
+        #expect(EdicionTexto.instalada("TimesNewRoman") == "TimesNewRomanPSMT")
+        #expect(EdicionTexto.instalada("LetraQueNoExiste-Regular") == nil)
+        #expect(FuentePropia.sinPrefijo("ABCDEF+Georgia") == "Georgia")
     }
 }

@@ -13,6 +13,14 @@ enum TextoQuitado: Equatable, Sendable {
     case noSePuede
 }
 
+/// Lo que el PDF escribe de una vez: una orden, o varias seguidas sin mover el
+/// cursor. Es lo mínimo que se puede quitar sin descolocar lo que va detrás.
+struct Escrito: Equatable, Sendable {
+    /// Dónde empieza su línea de base, en puntos de la página tal como se ve.
+    var inicio: CGPoint
+    var tamano: CGFloat
+}
+
 /// Quita el texto de las páginas de un PDF sin tocar fondos, líneas ni imágenes.
 ///
 /// Se borran del contenido solo las órdenes que escriben letras; el resto queda
@@ -22,7 +30,8 @@ enum TextoQuitado: Equatable, Sendable {
 enum QuitarTexto {
     /// Escribe en `destino` una copia sin el texto de `paginas` y dice, para
     /// cada una, qué ha pasado. Las que no salen `.quitado` quedan intactas.
-    static func quitar(_ origen: URL, paginas: [Int], en destino: URL, motor: MotorQpdf) async throws -> [Int: TextoQuitado] {
+    /// Con `solo` se quitan nada más esos escritos de cada página.
+    static func quitar(_ origen: URL, paginas: [Int], solo: [Int: Set<Int>]? = nil, en destino: URL, motor: MotorQpdf) async throws -> [Int: TextoQuitado] {
         let documento = try OperacionesPDF.abrir(origen)
         let objetos = try await Limpieza.objetos(de: origen, motor: motor)
         let claves = objetos.paginas()
@@ -40,6 +49,7 @@ enum QuitarTexto {
             try Task.checkCancellation()
             guard var pagina = objetos.diccionarioPropio(claves[p]) else { continue }
             let trabajo = Trabajo(objetos: objetos, datos: datos, giro: documento.page(at: p)?.rotation ?? 0, numero: numero)
+            if let solo { trabajo.elegidos = solo[p] ?? [] }
             let recursos = heredado("/Resources", de: pagina, objetos: objetos)
             let (contenido, nuevos) = trabajo.procesar(trabajo.contenido(pagina), recursos: recursos, estado: .init(), profundidad: 0)
             estados[p] = trabajo.resultado
@@ -58,12 +68,29 @@ enum QuitarTexto {
         }
         let json = FileManager.default.temporaryDirectory.appendingPathComponent("texto-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: json) }
-        try JSONSerialization.data(withJSONObject: ["qpdf": [objetos.cabecera, cambios]]).write(to: json)
+        try JSONSerialization.data(withJSONObject: ["qpdf": [objetos.cabecera, cambios]], options: .withoutEscapingSlashes).write(to: json)
         let (codigo, salida) = try await motor.ejecutar(argumentos: [origen.path, "--update-from-json=\(json.path)", destino.path])
         guard codigo == 0 || codigo == 3, FileManager.default.fileExists(atPath: destino.path) else {
             throw ErrorLimpieza.qpdfFallo(Limpieza.ultimaLinea(salida))
         }
         return estados
+    }
+
+    /// Los escritos de una página, en el orden en que los numera `quitar`.
+    static func escritos(_ origen: URL, pagina: Int, motor: MotorQpdf) async throws -> [Escrito] {
+        let documento = try OperacionesPDF.abrir(origen)
+        guard let hoja = documento.page(at: pagina) else { throw ErrorPDF.paginaFueraDeRango(pagina + 1, total: documento.pageCount) }
+        let objetos = try await Limpieza.objetos(de: origen, motor: motor)
+        let claves = objetos.paginas()
+        guard claves.indices.contains(pagina), let propia = objetos.diccionarioPropio(claves[pagina]) else { return [] }
+        var flujos: Set<String> = []
+        reunir(claves[pagina], objetos: objetos, en: &flujos)
+        let trabajo = Trabajo(objetos: objetos, datos: try await leerFlujos(flujos, de: origen, motor: motor), giro: hoja.rotation, numero: 0)
+        _ = trabajo.procesar(trabajo.contenido(propia), recursos: heredado("/Resources", de: propia, objetos: objetos), estado: .init(), profundidad: 0)
+        // De la página a como se ve.
+        let m = hoja.transform(for: .cropBox), vista = hoja.bounds(for: .cropBox).applying(m).standardized
+        let mover = m.concatenating(CGAffineTransform(translationX: -vista.minX, y: -vista.minY))
+        return trabajo.escritos.map { Escrito(inicio: $0.inicio.applying(mover), tamano: $0.tamano) }
     }
 
     // MARK: Leer los flujos
@@ -82,13 +109,13 @@ enum QuitarTexto {
         grupos(heredado("/Resources", de: pagina, objetos: objetos))
     }
 
-    fileprivate static func contenidos(_ pagina: [String: Any], _ objetos: Objetos) -> [String] {
+    static func contenidos(_ pagina: [String: Any], _ objetos: Objetos) -> [String] {
         guard let valor = pagina["/Contents"] else { return [] }
         if let r = valor as? String, let clave = Objetos.clave(r), objetos.esStream(clave) { return [clave] }
         return (objetos.lista(valor) ?? []).compactMap { ($0 as? String).flatMap(Objetos.clave) }
     }
 
-    private static func heredado(_ nombre: String, de pagina: [String: Any], objetos: Objetos) -> [String: Any]? {
+    static func heredado(_ nombre: String, de pagina: [String: Any], objetos: Objetos) -> [String: Any]? {
         var nodo: [String: Any]? = pagina
         for _ in 0..<50 {
             guard let actual = nodo else { return nil }
@@ -127,6 +154,7 @@ enum QuitarTexto {
     private struct Estado {
         var ctm = CGAffineTransform.identity
         var modo = 0
+        var tamano = 0.0, salto = 0.0
     }
 
     private final class Trabajo {
@@ -135,6 +163,9 @@ enum QuitarTexto {
         let giro: Int
         var numero: Int
         var nuevos: [String: Any] = [:]
+        /// Los escritos que se quitan; sin elegir, todos.
+        var elegidos: Set<Int>?
+        private(set) var escritos: [Escrito] = []
         private var quitados = 0
         private var invisible = false
         private var imposible = false
@@ -183,6 +214,12 @@ enum QuitarTexto {
             var estado = inicial, pila: [Estado] = [], matriz = CGAffineTransform.identity
             var cambiados: [String: Any] = [:], hechos: [String: [UInt8]] = [:]
             let grupos = objetos.diccionario(recursos?["/XObject"]) ?? [:]
+            // Dónde empieza el renglón, y si ya se ha escrito algo desde que se movió el cursor.
+            var renglon = CGAffineTransform.identity, seguido = false
+            func bajar(_ x: Double, _ y: Double) {
+                renglon = CGAffineTransform(translationX: x, y: y).concatenating(renglon)
+                seguido = false
+            }
 
             func cortar(_ rango: Range<Int>, por nuevo: [UInt8]) {
                 salida += bytes[copiado..<rango.lowerBound]
@@ -197,14 +234,30 @@ enum QuitarTexto {
                 case "Q": if let anterior = pila.popLast() { estado = anterior }
                 case "cm" where n.count == 6:
                     estado.ctm = CGAffineTransform(a: n[0], b: n[1], c: n[2], d: n[3], tx: n[4], ty: n[5]).concatenating(estado.ctm)
-                case "BT": matriz = .identity
+                case "BT": (matriz, renglon, seguido) = (.identity, .identity, false)
+                case "Tf" where n.count == 1: estado.tamano = n[0]
+                case "TL" where n.count == 1: estado.salto = n[0]
+                case "Td" where n.count == 2: bajar(n[0], n[1])
+                case "TD" where n.count == 2:
+                    estado.salto = -n[1]
+                    bajar(n[0], n[1])
+                case "T*": bajar(0, -estado.salto)
                 case "Tm" where n.count == 6:
                     matriz = CGAffineTransform(a: n[0], b: n[1], c: n[2], d: n[3], tx: 0, ty: 0)
+                    renglon = CGAffineTransform(a: n[0], b: n[1], c: n[2], d: n[3], tx: n[4], ty: n[5])
+                    seguido = false
                 case "Tr" where n.count == 1: estado.modo = Int(n[0])
                 case "Tj", "TJ", "'", "\"":
+                    if orden.nombre == "'" || orden.nombre == "\"" { bajar(0, -estado.salto) }
                     if estado.modo == 3 { if orden.conLetras { invisible = true }; return }
                     if estado.modo > 3 { imposible = true; return }
                     guard derecho(matriz.concatenating(estado.ctm)) else { return }
+                    if !seguido {
+                        let m = renglon.concatenating(estado.ctm)
+                        escritos.append(Escrito(inicio: CGPoint(x: m.tx, y: m.ty), tamano: abs(estado.tamano) * hypot(m.c, m.d)))
+                        seguido = true
+                    }
+                    if let elegidos, !elegidos.contains(escritos.count - 1) { return }
                     if orden.conLetras { quitados += 1 }
                     // Las que además cambian de línea o de separación lo siguen haciendo.
                     switch orden.nombre {

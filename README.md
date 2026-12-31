@@ -2,17 +2,17 @@
 
 <img src="docs/capturas/icono.png" alt="Icono de PDF Mac: una hoja blanca y otra de cristal delante, sobre fondo rojo" width="128">
 
-App nativa para macOS, hecha en SwiftUI, con treinta y cuatro herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con treinta y cinco herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
-Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
+Markdown), proteger, firmar, rellenar formularios, corregir el texto de una página, escribir encima y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
 internet, así que se puede usar con documentos que no deberían salir del
 ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.26, en desarrollo. Es un proyecto personal; funciona y
-> tiene 366 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.27, en desarrollo. Es un proyecto personal; funciona y
+> tiene 378 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -70,6 +70,7 @@ fijarse en tildes ni mayúsculas, y Return abre la primera.
 | | Editar marcadores | Crea o cambia el índice que sale en la barra lateral del lector | qpdf, Vision |
 | | Rellenar formularios | Escribe en los campos de un impreso PDF y guarda una copia | PDFKit, qpdf |
 | | Crear formularios | Pone campos, casillas y listas en un PDF para que otros lo rellenen | qpdf, PDFKit |
+| | Editar texto | Corrige, cambia de aspecto o borra el texto que ya está en la página | qpdf, Core Text, Vision |
 | | Añadir texto | Escribe, marca casillas o pon imágenes y flechas en cualquier sitio de la página | PDFKit, Core Text |
 | Revisar PDF | Comparar PDF | Marca las diferencias de texto entre dos versiones | PDFKit, Vision |
 | | Subrayar y comentar | Resalta, subraya o tacha texto y pon notas que se pueden cambiar después | PDFKit |
@@ -120,7 +121,7 @@ Programas externos, según las herramientas que quieras usar:
 | Programa | Para qué | Instalación | Tamaño aprox. |
 |---|---|---|---|
 | Ghostscript | Comprimir, Reparar y PDF/A, también en «Procesar varios PDF» | `brew install ghostscript` | 200 MB |
-| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios, limpiar datos ocultos, traducir y firmar con certificado | `brew install qpdf` | 20 MB |
+| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios, limpiar datos ocultos, traducir, editar texto y firmar con certificado | `brew install qpdf` | 20 MB |
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
@@ -628,6 +629,25 @@ Un formulario hecho aquí se puede volver a abrir para corregirlo. Si ya estaba
 relleno, los campos que cambies salen vacíos y los demás conservan lo escrito. Los
 campos de otros programas se ven en gris y no se tocan.
 
+### Editar texto
+
+Corrige el texto que ya está escrito en un PDF: una fecha, una errata, el título de una
+tabla. Al pasar el ratón se marca cada texto; con un clic se elige y se corrige a la
+izquierda, y la página cambia mientras se escribe. También se puede cambiar el tamaño,
+el color, la negrita y la cursiva, o borrarlo. Se deshace y se rehace, y la copia se
+guarda con `-editado` junto al original.
+
+- **Solo cambia lo corregido.** El texto viejo se quita del archivo, sin taparlo, y el nuevo se
+  escribe en su sitio. Antes de guardar, la app compara la página con y sin ese texto: si al
+  quitarlo cambia algo de alrededor, lo dice y no guarda nada.
+- **La letra** es la del PDF si está instalada en el Mac. Si no, Helvetica o Times, y se avisa.
+- **Si no cabe**, se avisa y un botón reduce la letra. Nada se achica sin pedirlo.
+- **Lo que no se puede editar**: escaneos, texto tumbado y fuentes que no dicen qué letras
+  son. La página dice por qué.
+
+Para quitar datos personales es mejor «Censurar PDF», que además busca en todo el
+documento.
+
 ### Añadir texto
 
 ![Añadir texto con un impreso ficticio sin campos, relleno a mano, con una marca, un recuadro y una flecha](docs/capturas/anadir.jpg)
@@ -873,7 +893,9 @@ pdf-mac/
 │   ├── ConversorWord.swift     Montar el documento de Word
 │   ├── DocumentoWord.swift     Escribir y volver a leer archivos .docx
 │   ├── QuitarTexto.swift       Quitar el texto de una página sin tocar lo demás
-│   ├── Traduccion.swift        Repartir el texto en bloques y volver a escribirlo
+│   ├── Bloques.swift           Repartir el texto en bloques y volver a escribirlo
+│   ├── EdicionTexto.swift      Cambiar unos textos de la página y dejar el resto igual
+│   ├── Traduccion.swift        Qué se puede traducir de un PDF y en qué idioma está
 │   ├── Traductor.swift         Idiomas y traductor de Apple
 │   ├── LectorDibujos.swift     Sitio de imágenes, gráficos y fuentes en la página
 │   ├── Censura.swift           Censurar: buscar, detectar, tapar y comprobar
@@ -912,7 +934,7 @@ pdf-mac/
 
 ## Pruebas
 
-366 pruebas en 45 grupos, con Swift Testing. Antes de la primera vez hay que
+378 pruebas en 46 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -1000,6 +1022,8 @@ de la barra lateral.
 - **0.1.25** (31-dic-2026): esas ocho herramientas preguntan también al volver atrás, al cerrar
   la ventana y al salir de la app, y esperan si se está guardando.
 - **0.1.26** (31-dic-2026): Traducir PDF, en «Convertir PDF».
+- **0.1.27** (31-dic-2026): Editar texto, en «Editar PDF». Arregla un fallo por el que algunos
+  PDF no se podían traducir y que podía afectar también a «Cambiar tamaño de página» y a PDF/A.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -1103,6 +1127,11 @@ de la barra lateral.
   porque PDFKit no hace caso del giro; en Chrome y en la copia que guarda «Rellenar
   formularios» sale derecho. En los
   formularios XFA, los protegidos, los dañados y los certificados no se pueden poner campos.
+- **Editar texto cambia cada texto dentro de su sitio.** Lo de debajo no baja si un párrafo
+  crece. Los párrafos justificados quedan alineados a la izquierda, y los subrayados y las
+  zonas de enlace conservan el tamaño de antes. En una firma digital, la copia deja de ser
+  válida, y se avisa. La primera página que se abre en un Mac nuevo puede tardar más de
+  20 segundos, mientras macOS prepara el análisis de párrafos.
 - **Añadir texto dibuja encima y no se puede editar después.** Lo añadido
   queda como parte de la página: otro programa no lo deja mover ni corregir,
   y en la app tampoco se puede recuperar al volver a abrir la copia (hay que

@@ -27,7 +27,7 @@ struct VistaTraducir: View {
     /// Al cambiarla, macOS pregunta si se descargan los idiomas.
     @State private var descarga: TranslationSession.Configuration?
 
-    @State private var documento: DocumentoTraducible?
+    @State private var documento: DocumentoEnBloques?
     @State private var paginas: [Int] = []
     /// Las traducciones, por número de bloque. Las que faltan se ven sin traducir.
     @State private var sesion = SesionEdicion<[Int: [TrozoTexto]]>([:])
@@ -194,7 +194,7 @@ struct VistaTraducir: View {
 
     // MARK: Textos
 
-    private func suyos(_ d: DocumentoTraducible) -> [BloqueTexto] {
+    private func suyos(_ d: DocumentoEnBloques) -> [BloqueTexto] {
         d.bloques.filter { $0.pagina == pagina }.map { b in
             var b = b
             b.texto = textos[b.id] ?? b.original
@@ -202,7 +202,7 @@ struct VistaTraducir: View {
         }
     }
 
-    private func panel(_ d: DocumentoTraducible) -> some View {
+    private func panel(_ d: DocumentoEnBloques) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(d.origen.lastPathComponent).lineLimit(1).truncationMode(.middle)
@@ -234,7 +234,7 @@ struct VistaTraducir: View {
     }
 
     @ViewBuilder
-    private func avisos(_ d: DocumentoTraducible) -> some View {
+    private func avisos(_ d: DocumentoEnBloques) -> some View {
         let lista = mensajes(d)
         if !lista.isEmpty || (faltan > 0 && !trabajando) {
             VStack(alignment: .leading, spacing: 6) {
@@ -252,7 +252,7 @@ struct VistaTraducir: View {
         }
     }
 
-    private func mensajes(_ d: DocumentoTraducible) -> [String] {
+    private func mensajes(_ d: DocumentoEnBloques) -> [String] {
         var salida = MotivoIntacta.allCases.compactMap { motivo -> String? in
             let suyas = d.intactas.filter { $0.value == motivo }.keys.sorted().map { $0 + 1 }
             return suyas.isEmpty ? nil : motivo.explicacion(suyas.map(String.init).formatted(.list(type: .and).locale(Locale(identifier: "es"))), varias: suyas.count > 1)
@@ -307,7 +307,7 @@ struct VistaTraducir: View {
 
     // MARK: Páginas
 
-    private func previas(_ d: DocumentoTraducible) -> some View {
+    private func previas(_ d: DocumentoEnBloques) -> some View {
         let bloques = suyos(d), marco = bloques.first { $0.id == elegido }?.marco, indice = pagina
         return VStack(spacing: 0) {
             HStack(spacing: 0) {
@@ -334,7 +334,7 @@ struct VistaTraducir: View {
 
     private func ir(_ p: Int) { (pagina, elegido) = (p, nil) }
 
-    private func hoja(_ titulo: String, _ bloques: [BloqueTexto], _ d: DocumentoTraducible, @ViewBuilder previa: () -> some View) -> some View {
+    private func hoja(_ titulo: String, _ bloques: [BloqueTexto], _ d: DocumentoEnBloques, @ViewBuilder previa: () -> some View) -> some View {
         VStack(spacing: 0) {
             Text(titulo).font(.callout).foregroundStyle(.secondary).padding(.vertical, 6)
             previa().overlay {
@@ -349,7 +349,7 @@ struct VistaTraducir: View {
     }
 
     /// Elige el texto que hay donde se hace clic.
-    private func tocar(_ p: CGPoint, _ caja: CGSize, _ bloques: [BloqueTexto], _ d: DocumentoTraducible) {
+    private func tocar(_ p: CGPoint, _ caja: CGSize, _ bloques: [BloqueTexto], _ d: DocumentoEnBloques) {
         guard let hoja = (try? OperacionesPDF.abrir(d.origen))?.page(at: pagina) else { return }
         let limites = hoja.bounds(for: .cropBox).applying(hoja.transform(for: .cropBox)).standardized
         // El mismo margen que deja PreviaPagina.
@@ -457,7 +457,7 @@ struct VistaTraducir: View {
         tarea = Task { await traducirPendientes(documento) }
     }
 
-    private func traducirPendientes(_ d: DocumentoTraducible) async {
+    private func traducirPendientes(_ d: DocumentoEnBloques) async {
         let pendientes = d.bloques.filter { $0.traducible && textos[$0.id] == nil }
         // Lo que llega no se puede deshacer: el historial empieza después.
         sesion = SesionEdicion(textos)

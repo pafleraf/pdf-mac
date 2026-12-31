@@ -56,6 +56,7 @@ struct VistaPrincipal: View {
                         case .marcadores: VistaMarcadores()
                         case .rellenar: VistaRellenar()
                         case .crearFormulario: VistaCrearFormulario()
+                        case .editarTexto: VistaEditarTexto()
                         case .anadirTexto: VistaAnadir()
                         case .proteger: VistaContrasena()
                         case .pdfA: VistaPDFA()
