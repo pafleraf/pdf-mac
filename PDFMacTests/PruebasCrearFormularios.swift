@@ -347,8 +347,7 @@ struct PruebasCrearFormularios {
                 try await entero(relleno)
                 if aplanar {
                     let d = try #require(PDFDocument(url: relleno))
-                    // En la girada PDFKit lo tumba y lo parte.
-                    #expect([0, 2].allSatisfy { d.page(at: $0)?.string?.contains("Año 2026") == true })
+                    #expect([0, 1, 2].allSatisfy { d.page(at: $0)?.string?.contains("Año 2026") == true })
                 } else {
                     #expect(try Formularios.leer(relleno).campos.map(\.valor) == Array(repeating: "Año 2026", count: 3))
                     let corregible = try await CreadorFormularios.leer(relleno).propios
@@ -383,13 +382,130 @@ struct PruebasCrearFormularios {
     @Test("La app rellena también en páginas giradas y recortadas", arguments: [0, 90, 180, 270], [nil, "100 100 560 760"])
     func rellenarGiradas(giro: Int, corte: String?) async throws {
         try await conCarpeta { c in
-            let origen = try await crear("impreso.pdf", en: c, hojas: [Hoja(giro: giro, corte: corte)]), formulario = c.appendingPathComponent("f.pdf")
-            try await CreadorFormularios.guardar(origen, campos: muestra(y: 60), en: formulario)
-            for aplanar in [false, true] {
-                let relleno = c.appendingPathComponent("g\(giro)\(corte == nil ? "" : "r")-\(aplanar).pdf")
-                try await rellenar(formulario, aplanar: aplanar, en: relleno)
-                try await entero(relleno)
+            func formulario(_ nombre: String, _ hoja: Hoja, sinGiro: Bool = false) async throws -> URL {
+                let origen = try await crear("impreso-\(nombre)", en: c, hojas: [hoja]), url = c.appendingPathComponent(nombre)
+                try await CreadorFormularios.guardar(origen, campos: muestra(y: 60), en: url)
+                // Como los de otros programas, que no dicen el giro del campo.
+                if sinGiro {
+                    let texto = try String(data: Data(contentsOf: url), encoding: .isoLatin1)!.replacing(/\/R \d+/) { String(repeating: " ", count: $0.output.count) }
+                    try texto.data(using: .isoLatin1)!.write(to: url)
+                }
+                return url
             }
+            let derecho = try await formulario("derecho.pdf", Hoja(contenido: ""))
+            let girado = try await formulario("girado.pdf", Hoja(giro: giro, corte: corte, contenido: ""))
+            let sinGiro = try await formulario("singiro.pdf", Hoja(giro: giro, corte: corte, contenido: ""), sinGiro: true)
+            let marcos = try Formularios.leer(girado).campos.map(\.marco)
+            for aplanar in [false, true] {
+                // Lo que se ve tiene que ser igual que en una página sin girar.
+                let modelo = c.appendingPathComponent("modelo-\(aplanar).pdf"), relleno = c.appendingPathComponent("relleno-\(aplanar).pdf")
+                try await rellenar(derecho, aplanar: aplanar, en: modelo)
+                let esperado = try await tinta(modelo)
+                try #require(esperado.filter { $0 }.count > 1500)
+                func comprobar(_ url: URL, _ que: String) async throws {
+                    try await entero(url)
+                    let visto = try await tinta(url)
+                    try #require(visto.count == esperado.count)
+                    let distintos = zip(visto, esperado).filter { $0 != $1 }.count
+                    #expect(Double(distintos) < 0.05 * Double(esperado.filter { $0 }.count), "\(que), aplanar \(aplanar): \(distintos) puntos distintos")
+                }
+                try await rellenar(girado, aplanar: aplanar, en: relleno)
+                try await comprobar(relleno, "recién rellenado")
+                let otro = c.appendingPathComponent("otro-\(aplanar).pdf")
+                try await rellenar(sinGiro, aplanar: aplanar, en: otro)
+                try await comprobar(otro, "sin /R")
+                if aplanar {
+                    let hoja = try #require(PDFDocument(url: relleno)?.page(at: 0)), texto = hoja.string ?? ""
+                    #expect(hoja.annotations.isEmpty)
+                    #expect(texto.contains("Muñoz Álvarez") && texto.contains("Segunda, con ñ") && texto.contains("Cáceres"), "\(texto)")
+                } else {
+                    let campos = try Formularios.leer(relleno).campos
+                    #expect(campos.count == marcos.count && zip(campos.map(\.marco), marcos).allSatisfy { a, b in
+                        abs(a.minX - b.minX) + abs(a.minY - b.minY) + abs(a.width - b.width) + abs(a.height - b.height) < 0.1
+                    })
+                    // Y se puede volver a rellenar.
+                    let segunda = c.appendingPathComponent("segunda.pdf"), plana = c.appendingPathComponent("plana.pdf")
+                    try await rellenar(relleno, aplanar: false, en: segunda)
+                    try await comprobar(segunda, "rellenado dos veces")
+                    try await rellenar(relleno, aplanar: true, en: plana)
+                    try await comprobar(plana, "aplanado después")
+                }
+            }
+            let nombres = try FileManager.default.contentsOfDirectory(atPath: c.path)
+            #expect(!nombres.contains { $0.hasPrefix(".") }, "Quedan temporales: \(nombres)")
+        }
+    }
+
+    /// Qué puntos se ven oscuros en la zona de los campos, dibujada con Ghostscript.
+    private func tinta(_ url: URL) async throws -> [Bool] {
+        let imagen = url.deletingPathExtension().appendingPathExtension("png"), escala = 3
+        _ = try await #require(MotorGhostscript.localizar()).ejecutar([
+            "-q", "-dBATCH", "-dNOPAUSE", "-dSAFER", "-dUseCropBox", "-sDEVICE=pnggray", "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4",
+            "-r\(72 * escala)", "-sOutputFile=\(imagen.path)", url.path,
+        ])
+        let mapa = try #require(NSBitmapImageRep(data: Data(contentsOf: imagen)))
+        // Los campos de `muestra(y: 60)`, con un poco de margen.
+        let puntos = try #require(mapa.bitmapData)
+        try #require(mapa.bitsPerPixel == 8 && mapa.pixelsHigh >= 270 * escala && mapa.pixelsWide >= 250 * escala)
+        return (50 * escala..<270 * escala).flatMap { y in
+            (30 * escala..<250 * escala).map { x in puntos[y * mapa.bytesPerRow + x] < 128 }
+        }
+    }
+
+    @Test("En páginas giradas también valen los campos de otros programas", arguments: [90, 180, 270], Forma.todas.filter(\.campos))
+    fileprivate func ajenoGirado(giro: Int, forma: Forma) async throws {
+        try await conCarpeta { c in
+            // «Nombre» trae valor, pero ni dibujo ni aspecto (`/MK`).
+            let origen = try await crear("ajeno.pdf", en: c, hojas: [Hoja(giro: giro)], forma: forma)
+            var campos = try Formularios.leer(origen).campos
+            try #require(campos.count == 1 && campos[0].valor == "Valor")
+            campos[0].valor = "Muñoz"
+            let editable = c.appendingPathComponent("editable.pdf"), plano = c.appendingPathComponent("plano.pdf")
+            try await Formularios.guardar(origen, campos: campos, aplanar: false, en: editable)
+            try await Formularios.guardar(origen, campos: campos, aplanar: true, en: plano)
+            try await entero(editable)
+            try await entero(plano)
+            let o = try await objetos(editable)
+            let campo = try #require(o.diccionario(o.lista(o.diccionario(o.catalogo?["/AcroForm"])?["/Fields"])?.first))
+            #expect(o.texto(campo["/V"]) == "Muñoz")
+            #expect((o.lista(campo["/Rect"]) ?? []).compactMap { ($0 as? NSNumber)?.doubleValue } == [60, 600, 200, 620])
+            // En 90 y 270 queda alto y estrecho: derecho se cortaría, y sigue a las etiquetas.
+            #expect(o.diccionario(campo["/MK"])?["/R"] as? Int == (giro == 180 ? 180 : nil))
+            let hoja = try #require(PDFDocument(url: plano)?.page(at: 0))
+            #expect(hoja.annotations.isEmpty && hoja.string?.contains("Muñoz") == true)
+        }
+    }
+
+    @Test("Un campo alto y estrecho que sí dice su giro se endereza")
+    func estrechoConGiro() async throws {
+        try await conCarpeta { c in
+            let origen = try await crear("impreso.pdf", en: c, hojas: [Hoja(giro: 90)]), formulario = c.appendingPathComponent("f.pdf")
+            let campo = CampoNuevo(clase: .parrafo, pagina: 0, marco: CGRect(x: 100, y: 100, width: 60, height: 150), nombre: "Notas")
+            try await CreadorFormularios.guardar(origen, campos: [campo], en: formulario)
+            var campos = try Formularios.leer(formulario).campos
+            campos[0].valor = "Uno"
+            let documento = try #require(PDFDocument(url: formulario))
+            #expect(Formularios.hayTextosGirados(campos, en: documento))
+        }
+    }
+
+    @Test("Sin qpdf no guarda textos tumbados: lo explica")
+    func giradasSinQpdf() async throws {
+        try await conCarpeta { c in
+            let origen = try await crear("impreso.pdf", en: c, hojas: [Hoja(giro: 90)]), formulario = c.appendingPathComponent("f.pdf")
+            let destino = c.appendingPathComponent("no.pdf")
+            try await CreadorFormularios.guardar(origen, campos: muestra(y: 60), en: formulario)
+            var campos = try Formularios.leer(formulario).campos
+            // Vacío no hay nada que enderezar.
+            try await Formularios.guardar(formulario, campos: campos, aplanar: false, en: c.appendingPathComponent("vacio.pdf"), qpdf: nil)
+            let i = try #require(campos.firstIndex { $0.nombre == "Apellidos" })
+            campos[i].valor = "Muñoz"
+            for aplanar in [false, true] {
+                await #expect(throws: ErrorFormulario.giradasSinQpdf) {
+                    try await Formularios.guardar(formulario, campos: campos, aplanar: aplanar, en: destino, qpdf: nil)
+                }
+            }
+            #expect(!FileManager.default.fileExists(atPath: destino.path))
         }
     }
 

@@ -7,6 +7,7 @@ enum ErrorFormulario: LocalizedError, Equatable {
     case sinCampos
     case soloXFA
     case necesitaQpdf
+    case giradasSinQpdf
     case qpdfFallo(String)
 
     var errorDescription: String? {
@@ -17,8 +18,10 @@ enum ErrorFormulario: LocalizedError, Equatable {
             "Es un formulario XFA (los «dinámicos» de Adobe): solo se puede rellenar con Adobe Acrobat o Adobe Reader."
         case .necesitaQpdf:
             "Para guardar las casillas y botones marcados sin aplanar hace falta qpdf. Instálalo con «brew install qpdf», o marca «Que no se pueda cambiar»."
+        case .giradasSinQpdf:
+            "Este formulario tiene textos en páginas giradas, y para que salgan derechos hace falta qpdf. Instálalo con «brew install qpdf»."
         case let .qpdfFallo(detalle):
-            "qpdf no pudo guardar las casillas: \(detalle)"
+            "qpdf no pudo guardar el formulario: \(detalle)"
         }
     }
 }
@@ -89,6 +92,10 @@ struct InfoFormulario: Sendable, Equatable {
 /// Los que no se tocan los deja bien. Por eso se guarda en dos pasos: PDFKit
 /// escribe los textos y las listas sobre una copia limpia del original, y
 /// después qpdf pone `/V` y `/AS` de cada casilla y opción.
+///
+/// En las páginas giradas PDFKit dibuja los textos sin mirar el giro. Ahí se le
+/// da el campo con las medidas de la página ya derecha, y qpdf devuelve después
+/// el campo a su sitio y gira el dibujo.
 enum Formularios {
 
     // MARK: Leer
@@ -175,21 +182,28 @@ enum Formularios {
         let info = try leer(origen)
         let total = documento.pageCount
 
-        if aplanar {
-            // Al aplanar solo cuenta el dibujo: PDFKit puede marcar los botones él mismo.
-            aplicar(campos, a: documento, botones: true)
-            guard documento.write(to: temporal, withOptions: [.burnInAnnotationsOption: true]) else {
-                throw ErrorPDF.noSeEscribe(destino.lastPathComponent)
+        if hayTextosGirados(campos, en: documento) {
+            guard let qpdf else { throw ErrorFormulario.giradasSinQpdf }
+            let girados = aplicar(campos, a: documento, botones: false, enderezar: true)
+            guard documento.write(to: temporal) else { throw ErrorPDF.noSeEscribe(destino.lastPathComponent) }
+            try await retocar(
+                temporal, botones: aplanar ? [] : botonesCambiados(campos, info), girados: girados, comoSellos: aplanar,
+                quitarXFA: info.xfa == .hibrido, qpdf: qpdf, carpeta: carpeta)
+            if aplanar {
+                // Los textos girados ya son sellos, que PDFKit no redibuja: se aplana todo como siempre.
+                let retocado = try OperacionesPDF.abrir(temporal)
+                try aplanarCopia(retocado, campos: campos, en: temporal, destino: destino)
+                await repasar(temporal, qpdf: qpdf, carpeta: carpeta)
             }
+        } else if aplanar {
+            try aplanarCopia(documento, campos: campos, en: temporal, destino: destino)
         } else {
-            let botones = campos.filter { $0.tipo == .casilla || $0.tipo == .opcion }
-            let original = Dictionary(info.campos.map { (Clave($0), $0.marcado) }, uniquingKeysWith: { a, _ in a })
-            let cambianBotones = botones.contains { original[Clave($0)] != $0.marcado }
+            let botones = botonesCambiados(campos, info)
             aplicar(campos, a: documento, botones: false)
             guard documento.write(to: temporal) else { throw ErrorPDF.noSeEscribe(destino.lastPathComponent) }
-            if cambianBotones || info.xfa == .hibrido {
+            if !botones.isEmpty || info.xfa == .hibrido {
                 guard let qpdf else { throw ErrorFormulario.necesitaQpdf }
-                try await ponerBotones(botones, quitarXFA: info.xfa == .hibrido, en: temporal, qpdf: qpdf, carpeta: carpeta)
+                try await retocar(temporal, botones: botones, quitarXFA: info.xfa == .hibrido, qpdf: qpdf, carpeta: carpeta)
             } else if let qpdf {
                 await repasar(temporal, qpdf: qpdf, carpeta: carpeta)
             }
@@ -207,6 +221,52 @@ enum Formularios {
             throw ErrorPDF.noSeEscribe(destino.lastPathComponent)
         }
     }
+
+    /// Al aplanar solo cuenta el dibujo: PDFKit puede marcar los botones él mismo.
+    private static func aplanarCopia(_ documento: PDFDocument, campos: [CampoFormulario], en temporal: URL, destino: URL) throws {
+        aplicar(campos, a: documento, botones: true)
+        guard documento.write(to: temporal, withOptions: [.burnInAnnotationsOption: true]) else {
+            throw ErrorPDF.noSeEscribe(destino.lastPathComponent)
+        }
+    }
+
+    /// Todas las casillas y opciones si ha cambiado alguna; si no, ninguna.
+    private static func botonesCambiados(_ campos: [CampoFormulario], _ info: InfoFormulario) -> [CampoFormulario] {
+        let botones = campos.filter { $0.tipo == .casilla || $0.tipo == .opcion }
+        let original = Dictionary(info.campos.map { (Clave($0), $0.marcado) }, uniquingKeysWith: { a, _ in a })
+        return botones.contains { original[Clave($0)] != $0.marcado } ? botones : []
+    }
+
+    /// Si hay algo escrito que enderezar en una página girada: ahí no basta con PDFKit.
+    static func hayTextosGirados(_ campos: [CampoFormulario], en documento: PDFDocument) -> Bool {
+        let escritos = Set(campos.filter { campo in
+            switch campo.tipo {
+            case .texto, .lista: !campo.valor.isEmpty
+            default: false
+            }
+        }.map { Clave($0) })
+        return Set(campos.map(\.pagina)).contains { i in
+            guard let pagina = documento.page(at: i), giro(pagina) != 0 else { return false }
+            return pagina.annotations.contains {
+                $0.type == "Widget" && escritos.contains(Clave(pagina: i, marco: $0.bounds)) && seEndereza($0, giro: giro(pagina))
+            }
+        }
+    }
+
+    /// Los textos de páginas giradas se enderezan, salvo en un impreso que se giró entero
+    /// después de hacerlo: el campo no dice su giro y a la vista es más alto que ancho. Ahí
+    /// derecho no cabría y se cortaría; se deja en el sentido de las etiquetas del impreso.
+    private static func seEndereza(_ anotacion: PDFAnnotation, giro: Int) -> Bool {
+        guard giro != 0 else { return false }
+        let marco = anotacion.bounds.standardized
+        if giro == 180 || marco.height >= marco.width { return true }
+        let aspecto = anotacion.value(forAnnotationKey: .widgetAppearanceDictionary)
+        let suyo = (aspecto as? PDFAppearanceCharacteristics)?.rotation ?? (aspecto as? [AnyHashable: Any])?["/R"] as? Int ?? 0
+        return suyo % 360 != 0
+    }
+
+    /// 0, 90, 180 o 270, en el sentido del reloj.
+    private static func giro(_ pagina: PDFPage) -> Int { ((pagina.rotation % 360) + 360) % 360 }
 
     /// PDFKit incrusta la letra de los textos sin decir cuánto ocupa (`/Length`). Los
     /// lectores lo toleran, pero es un error del archivo, y qpdf lo corrige al reescribirlo.
@@ -234,8 +294,6 @@ enum Formularios {
         init(_ campo: CampoFormulario) { self.init(pagina: campo.pagina, marco: campo.marco) }
     }
 
-    /// Pone los valores en las anotaciones de `documento`, buscando cada campo
-    /// por su página y su marco. Los botones, solo si se pide.
     /// Los campos que faltan por rellenar: textos y listas vacíos, y grupos de
     /// opciones sin ninguna elegida (una vez por grupo, con su primera opción).
     static func pendientes(_ campos: [CampoFormulario]) -> [CampoFormulario] {
@@ -263,7 +321,23 @@ enum Formularios {
         aplicar(campos(de: documento), a: documento, botones: false)
     }
 
-    private static func aplicar(_ campos: [CampoFormulario], a documento: PDFDocument, botones: Bool) {
+    /// Un texto o lista de una página girada, mientras PDFKit lo dibuja derecho.
+    private struct Girado {
+        /// Dónde lo busca qpdf: un sitio provisional que no comparte con ningún otro.
+        var clave: Clave
+        var marco: CGRect
+        var giro: Int
+    }
+
+    /// Pone los valores en las anotaciones de `documento`, buscando cada campo
+    /// por su página y su marco. Los botones, solo si se pide.
+    ///
+    /// Con `enderezar`, los textos de páginas giradas se dibujan con el ancho y el
+    /// alto que tienen a la vista, en un sitio provisional. Los devuelve para que
+    /// `retocar` los deje donde estaban.
+    @discardableResult
+    private static func aplicar(_ campos: [CampoFormulario], a documento: PDFDocument, botones: Bool, enderezar: Bool = false) -> [Girado] {
+        var girados: [Girado] = []
         let porClave = Dictionary(campos.map { (Clave($0), $0) }, uniquingKeysWith: { a, _ in a })
         for i in 0..<documento.pageCount {
             guard let pagina = documento.page(at: i) else { continue }
@@ -275,6 +349,18 @@ enum Formularios {
                     // programas (LibreOffice) que guardan el valor sin su dibujo, y
                     // entonces los visores que no lo rehacen lo enseñan vacío.
                     if !campo.valor.isEmpty {
+                        let giro = giro(pagina)
+                        if enderezar, seEndereza(anotacion, giro: giro) {
+                            let marco = anotacion.bounds.standardized, tumbado = giro % 180 != 0
+                            let provisional = CGRect(
+                                x: -10_000 - CGFloat(girados.count) * 10, y: 0,
+                                width: tumbado ? marco.height : marco.width, height: tumbado ? marco.width : marco.height)
+                            // PDFKit pone el dibujo anterior de fondo y, con otras medidas, lo
+                            // deforma. Sin él dibuja el borde y el fondo que dice `/MK`.
+                            anotacion.removeValue(forAnnotationKey: .appearanceDictionary)
+                            anotacion.bounds = provisional
+                            girados.append(Girado(clave: Clave(pagina: i, marco: provisional), marco: marco, giro: giro))
+                        }
                         anotacion.widgetStringValue = ""
                         anotacion.widgetStringValue = campo.valor
                     } else if !(anotacion.widgetStringValue ?? "").isEmpty {
@@ -289,14 +375,18 @@ enum Formularios {
                 }
             }
         }
+        return girados
     }
 
-    // MARK: Botones con qpdf
+    // MARK: Retoques con qpdf
 
-    /// Cambia `/V` de cada campo de casillas u opciones y `/AS` de cada uno de
-    /// sus widgets en `archivo`, con el JSON de qpdf. No toca los dibujos.
-    private static func ponerBotones(
-        _ botones: [CampoFormulario], quitarXFA: Bool, en archivo: URL, qpdf: MotorQpdf, carpeta: URL
+    /// Arregla con el JSON de qpdf lo que PDFKit deja mal en `archivo`:
+    /// - Casillas y opciones: `/V` de cada campo y `/AS` de cada widget, sin tocar los dibujos.
+    /// - Textos girados: los devuelve a su `/Rect` y gira su dibujo con `/Matrix`.
+    ///   Con `comoSellos` dejan de ser campos, para aplanarlos después.
+    private static func retocar(
+        _ archivo: URL, botones: [CampoFormulario], girados: [Girado] = [], comoSellos: Bool = false,
+        quitarXFA: Bool, qpdf: MotorQpdf, carpeta: URL
     ) async throws {
         let id = UUID().uuidString
         let json = carpeta.appendingPathComponent(".\(id)-formulario.json")
@@ -361,6 +451,39 @@ enum Formularios {
             campo["/V"] = estado
             cambiados[clave] = campo
         }
+
+        // Los textos girados: a su sitio, y el dibujo girado como la página.
+        var flujos: [String: [String: Any]] = [:]
+        let porClave = Dictionary(girados.map { ($0.clave, $0) }, uniquingKeysWith: { a, _ in a })
+        for (referencia, paginaIndice) in paginaDe where !girados.isEmpty {
+            guard let widget = valor("obj:\(referencia)"), let rect = widget["/Rect"] as? [Double], rect.count == 4,
+                  let girado = porClave[Clave(pagina: paginaIndice, marco: CGRect(x: rect[0], y: rect[1], width: rect[2] - rect[0], height: rect[3] - rect[1]))],
+                  let dibujo = resolver(widget["/AP"])?["/N"] as? String,
+                  let flujo = (objetos["obj:\(dibujo)"] as? [String: Any])?["stream"] as? [String: Any], var datos = flujo["dict"] as? [String: Any]
+            else { continue }
+            datos["/Matrix"] = switch girado.giro {
+            case 90: [0, 1, -1, 0, 0, 0]
+            case 180: [-1, 0, 0, -1, 0, 0]
+            default: [0, -1, 1, 0, 0, 0]
+            }
+            flujos["obj:\(dibujo)"] = datos
+            var nuevo = widget
+            if comoSellos {
+                nuevo = ["/Type": "/Annot", "/Subtype": "/Stamp"]
+                for clave in ["/F", "/P"] { nuevo[clave] = widget[clave] }
+            } else {
+                // Para los programas que lo vuelvan a dibujar haciendo caso del giro.
+                var aspecto = resolver(widget["/MK"]) ?? [:]
+                aspecto["/R"] = girado.giro
+                nuevo["/MK"] = aspecto
+            }
+            let m = girado.marco
+            nuevo["/Rect"] = [m.minX, m.minY, m.maxX, m.maxY].map { Double($0) }
+            nuevo["/AP"] = ["/N": dibujo]
+            cambiados["obj:\(referencia)"] = nuevo
+        }
+        guard flujos.count == girados.count else { throw ErrorFormulario.qpdfFallo("no se encuentran los textos de las páginas giradas") }
+
         if quitarXFA, let (claveCatalogo, catalogo) = catalogo(objetos) {
             var nuevo = catalogo
             if var formulario = resolver(catalogo["/AcroForm"]) {
@@ -376,6 +499,7 @@ enum Formularios {
         guard !cambiados.isEmpty else { return }
 
         objetos = cambiados.mapValues { ["value": $0] }
+        for (clave, datos) in flujos { objetos[clave] = ["stream": ["dict": datos]] }
         let cuerpo: [String: Any] = ["qpdf": [partes[0], objetos]]
         try JSONSerialization.data(withJSONObject: cuerpo).write(to: parche)
         let (codigo2, texto2) = try await qpdf.ejecutar(argumentos: [archivo.path, "--update-from-json=\(parche.path)", salida.path])

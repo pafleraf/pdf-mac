@@ -11,8 +11,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.22, en desarrollo. Es un proyecto personal; funciona y
-> tiene 314 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.23, en desarrollo. Es un proyecto personal; funciona y
+> tiene 333 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -567,11 +567,16 @@ se ha escrito no se guarda tal cual sale de PDFKit:
    de una forma que Chrome y otros visores enseñan sin marcar, así que qpdf
    pone en cada una el estado con su nombre propio («Si», «tarde») y deja sus
    dos dibujos, marcado y sin marcar.
+3. En las páginas giradas, PDFKit escribe los textos tumbados. Se le hace dibujar
+   cada campo como si la página estuviera derecha, y **qpdf** lo devuelve a su
+   sitio y gira el dibujo. Así sale derecho. Si el impreso se giró entero después de
+   hacerlo, sus campos quedan altos y estrechos: ahí el texto sigue el sentido de las
+   etiquetas, porque derecho se cortaría.
 
 Con **«Que no se pueda cambiar»** el formulario se aplana: lo escrito pasa a
 formar parte de la página, desaparecen los campos y el texto se sigue
-pudiendo buscar y copiar. Así no hace falta qpdf. La copia se llama
-`-aplanado`.
+pudiendo buscar y copiar. Así solo hace falta qpdf si hay textos en páginas
+giradas. La copia se llama `-aplanado`.
 
 Los formularios XFA de Adobe (los de LiveCycle) no se pueden rellenar aquí:
 si el PDF solo trae XFA, se avisa. Si trae XFA y también campos normales, se
@@ -880,7 +885,7 @@ pdf-mac/
 
 ## Pruebas
 
-330 pruebas en 41 grupos, con Swift Testing. Antes de la primera vez hay que
+333 pruebas en 41 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -960,6 +965,8 @@ de la barra lateral.
 - **0.1.21** (24-dic-2026): Firmar con certificado, en «Seguridad PDF».
 - **0.1.22** (25-dic-2026): Crear formularios, en «Editar PDF». «Rellenar formularios»
   corrige un defecto de estructura en las copias donde solo se escriben textos.
+- **0.1.23** (25-dic-2026): «Rellenar formularios» escribe derechos los textos y las
+  listas de las páginas giradas, en la copia editable y en la aplanada.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -1038,11 +1045,14 @@ de la barra lateral.
   Las imágenes muy pequeñas escritas dentro del contenido de la página («en
   línea») no se sacan. Las que están en un formato que Quartz no sabe leer se
   cuentan y se avisa.
-- **Rellenar formularios necesita qpdf para las casillas.** Sin qpdf se puede
-  guardar una copia con los textos y las listas, o aplanada, pero no una
-  editable con casillas u opciones cambiadas. No hace los cálculos ni las
+- **Rellenar formularios necesita qpdf para las casillas y las páginas giradas.** Sin
+  qpdf se puede guardar una copia con los textos y las listas, o aplanada, pero no una
+  editable con casillas u opciones cambiadas, ni ninguna con textos en páginas giradas.
+  En esas páginas el texto se ve tumbado en la app mientras se escribe, porque lo dibuja
+  PDFKit, y en Vista Previa puede verse igual al abrir la copia editable. La copia
+  guardada lleva el texto derecho. No hace los cálculos ni las
   validaciones que algunos formularios llevan en JavaScript, ni rellena XFA ni
-  firmas digitales. En páginas giradas, PDFKit escribe los textos tumbados. Solo se ha probado con formularios hechos a mano y con
+  firmas digitales. Solo se ha probado con formularios hechos a mano y con
   LibreOffice, no con impresos reales de la Administración.
 - **Crear formularios** no hace cálculos ni validaciones, ni pone botones de enviar o
   campos de firma. El resultado se ha rellenado con la propia app y con el motor de
@@ -1050,8 +1060,9 @@ de la barra lateral.
   está instalado aquí. Las letras son las de Europa occidental. «Buscar huecos» no
   propone nada en las celdas vacías de una tabla ni en los escaneos sin texto, y pone
   casillas sueltas aunque la pregunta sea de elegir una: para eso hay que borrarlas y
-  poner opciones. En páginas giradas, lo que se escriba con Vista Previa o con esta app
-  sale tumbado, porque PDFKit no hace caso del giro; en Chrome sale derecho. En los
+  poner opciones. En páginas giradas, lo que se escriba con Vista Previa sale tumbado,
+  porque PDFKit no hace caso del giro; en Chrome y en la copia que guarda «Rellenar
+  formularios» sale derecho. En los
   formularios XFA, los protegidos, los dañados y los certificados no se pueden poner campos.
 - **Añadir texto dibuja encima y no se puede editar después.** Lo añadido
   queda como parte de la página: otro programa no lo deja mover ni corregir,

@@ -129,7 +129,7 @@ enum EdicionCampos {
             if c.clase == .opcion, Set(g.map(\.opcion)).count < g.count { salida.append("En el grupo «\(c.nombre)» hay dos opciones que se llaman igual.") }
         }
         if campos.contains(where: { !$0.clase.esBoton && giradas.contains($0.pagina) }) {
-            salida.append("Hay textos en una página girada. En Vista Previa y en esta app, lo que se escriba saldrá tumbado; en Chrome sale derecho.")
+            salida.append("Hay textos en una página girada. En Vista Previa y en esta app se ven tumbados al escribir. En la copia que guarda «Rellenar formularios» quedan derechos.")
         }
         if grupos.contains(where: { $0.contains(where: \.escrito) }) {
             salida.append("Hay campos ya rellenados. Si cambias uno, en la copia saldrá vacío.")

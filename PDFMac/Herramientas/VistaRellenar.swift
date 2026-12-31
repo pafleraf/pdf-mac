@@ -123,6 +123,10 @@ struct VistaRellenar: View {
             return
         }
         let campos = Formularios.campos(de: documento)
+        if !hayQpdf && Formularios.hayTextosGirados(campos, en: documento) {
+            estado = .fallo(ErrorFormulario.giradasSinQpdf.localizedDescription)
+            return
+        }
         let base = "\(origen.nombreSinExtension)-\(aplanar ? "aplanado" : "rellenado")"
         let propuesto = OperacionesPDF.nombreLibre(en: origen.deletingLastPathComponent(), base: base)
         guard let destino = Dialogos.guardarPDF(nombre: propuesto.lastPathComponent, en: origen.deletingLastPathComponent()) else { return }

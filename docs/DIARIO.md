@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.22 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.23 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -41,6 +41,7 @@ al pie de la barra lateral («Versión 0.1.22 · en desarrollo»).
 - 0.1.20: Subrayar y comentar.
 - 0.1.21: Firmar con certificado.
 - 0.1.22: Crear formularios.
+- 0.1.23: Rellenar formularios escribe derecho en páginas giradas.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1730,3 +1731,31 @@ formularios»:
 
 Dieciséis pruebas nuevas, una de ellas en la firma: poner campos en un PDF firmado conserva
 la firma.
+
+## Textos en páginas giradas (25-dic-2026, versión 0.1.23)
+
+«Rellenar formularios» escribía los textos y las listas de lado en las páginas con giro de
+90 y 270 grados, y boca abajo en las de 180. PDFKit dibuja el campo sin mirar ni el giro de
+la página ni el del campo (`/MK /R`).
+
+- **Arreglo.** Antes de escribir se le da a PDFKit el campo con el ancho y el alto que
+  tiene a la vista. Después qpdf devuelve el recuadro (`/Rect`) a su sitio y gira el dibujo
+  con `/Matrix`. También anota el giro en `/MK /R`, por si otro programa lo redibuja.
+- **Sitio provisional.** Mientras tanto cada campo está en un sitio que no comparte con
+  ningún otro, para encontrarlo sin dudas al volver. Si falta alguno, no se guarda nada.
+- **El dibujo anterior.** PDFKit lo pone de fondo y, al cambiar las medidas, deformaba el
+  borde. Lo encontraron las pruebas. Se quita antes, y PDFKit dibuja el borde de nuevo.
+- **Aplanar.** Si PDFKit aplana un campo lo redibuja y lo vuelve a tumbar. Los textos
+  girados se convierten antes en sellos, que respeta, y lo demás se aplana como siempre.
+  `--flatten-annotations` de qpdf también servía, pero cambiaba el camino de las casillas.
+- **Sin qpdf** no se guardan textos en páginas giradas: la app lo explica.
+- **Campos que no dicen su giro.** También salen derechos, salvo si a la vista son más
+  altos que anchos. Eso pasa cuando un impreso normal se gira entero después: derecho, el
+  texto se cortaba, así que sigue el sentido de las etiquetas, como antes.
+
+Las pruebas dibujan la copia con Ghostscript y la comparan punto a punto con la misma copia
+sin girar: 0, 90, 180 y 270 grados, con recorte y sin él, editable, aplanada, rellenada dos
+veces y con campos que no dicen su giro. También se ha mirado a ojo con Poppler.
+
+Queda igual lo que se ve al escribir en la app, y puede que en Vista Previa: ahí
+dibuja PDFKit.
