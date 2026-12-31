@@ -11,8 +11,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.23, en desarrollo. Es un proyecto personal; funciona y
-> tiene 333 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.24, en desarrollo. Es un proyecto personal; funciona y
+> tiene 345 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -628,8 +628,8 @@ Con «Elegir y mover» se arrastra lo que ya está puesto, se cambia el tamaño
 desde las esquinas (en los textos, el ancho, y el texto se reparte en
 líneas), y un segundo clic en un texto lo vuelve a editar. Las flechas del
 teclado lo mueven de punto en punto (con mayúsculas, de diez en diez), la
-tecla de borrar lo quita y ⌘Z deshace (mientras se escribe un texto, ⌘Z no
-hace nada; al terminarlo, quita el texto entero). Abajo hay una lista con todo lo
+tecla de borrar lo quita, ⌘Z deshace y ⇧⌘Z rehace (mientras se escribe un texto,
+⌘Z no hace nada; al terminarlo, quita el texto entero). Abajo hay una lista con todo lo
 añadido; al elegir algo de la lista, salta a su página.
 
 La copia se guarda con `-editado` junto al original. El texto se escribe con
@@ -805,16 +805,18 @@ Se guarda junto al original como `informe-limpio.pdf`.
 
 App de una sola ventana en SwiftUI con Swift 6 (concurrencia estricta). La
 lógica de cada herramienta está separada de su vista, para poder probarla sin
-interfaz.
+interfaz. Las palabras propias del proyecto están en [CONTEXT.md](CONTEXT.md).
 
 ```
 pdf-mac/
 ├── project.yml                 Definición del proyecto para XcodeGen
+├── CONTEXT.md                  Glosario
 ├── PDFMac/
 │   ├── PDFMacApp.swift         Punto de entrada
 │   ├── VistaPrincipal.swift    Barra lateral, buscador y rejilla de herramientas
 │   ├── Herramienta.swift       Lista de herramientas y sus categorías
 │   ├── Comun.swift             Diálogos, zona para soltar archivos, avisos, botón principal
+│   ├── SesionEdicion.swift     Deshacer, rehacer y avisar de cambios sin guardar
 │   ├── OperacionesPDF.swift    Unir, dividir y aplicar un plan de páginas
 │   ├── Hojas.swift             Varias páginas por hoja y folleto
 │   ├── Rangos.swift            Interpreta rangos como «1-3, 5, 8-»
@@ -885,7 +887,7 @@ pdf-mac/
 
 ## Pruebas
 
-333 pruebas en 41 grupos, con Swift Testing. Antes de la primera vez hay que
+345 pruebas en 42 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -967,12 +969,17 @@ de la barra lateral.
   corrige un defecto de estructura en las copias donde solo se escriben textos.
 - **0.1.23** (25-dic-2026): «Rellenar formularios» escribe derechos los textos y las
   listas de las páginas giradas, en la copia editable y en la aplanada.
+- **0.1.24** (31-dic-2026): ocho herramientas preguntan antes de abrir otro PDF si hay
+  cambios sin guardar. Rehacer en «Añadir texto» y «Crear formularios»; deshacer y rehacer
+  en «Censurar», «Organizar» y «Rotar».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
 
 ## Limitaciones conocidas
 
+- **Los cambios sin guardar se pierden al volver** a la pantalla de herramientas, al cerrar la
+  ventana y al salir de la app. Solo se pregunta al abrir otro PDF en la misma herramienta.
 - **Solo Apple Silicon y macOS 27.** No hay versión para Intel ni para
   sistemas anteriores.
 - **Sin firma de desarrollador.** Al pasar la app a otro Mac, Gatekeeper la
@@ -998,8 +1005,7 @@ de la barra lateral.
   tienen ninguna línea a menudo no se encuentran. El texto de una celda
   combinada va a la primera casilla y el resto queda vacío. En un escaneo puede
   haber letras o cifras mal leídas sin marcar. El resultado se ha abierto con
-  LibreOffice, openpyxl y la Vista rápida, pero no con Microsoft Excel. Las
-  correcciones sin guardar se pierden al volver a la pantalla de herramientas.
+  LibreOffice, openpyxl y la Vista rápida, pero no con Microsoft Excel.
 - **Censurar PDF** solo busca en el texto de la página. Un nombre dentro de una
   foto o un dibujo de una página que sí tiene texto no se encuentra: hay que
   taparlo a mano. En los escaneos, Vision puede leer mal un dato (en la prueba,
@@ -1033,8 +1039,7 @@ de la barra lateral.
   corta al dejar el contenido a su tamaño: no se ve, pero sigue en el archivo.
 - **Editar marcadores propone un borrador.** Encuentra los títulos por su tamaño
   y su aspecto, así que puede saltarse alguno o tomar por título una línea que
-  no lo es, sobre todo en escaneos. Los cambios sin guardar se pierden al volver
-  a la pantalla de herramientas (al abrir otro PDF sí se pregunta).
+  no lo es, sobre todo en escaneos.
 - **Recortar oculta, no borra.** Lo que queda fuera del recorte sigue en el
   archivo y se puede recuperar; para quitar datos de verdad está Censurar. La
   herramienta `sips` de macOS dibuja mal los PDF recortados (ignora el

@@ -16,11 +16,24 @@ struct VistaPaginas: View {
 
     @State private var origen: URL?
     @State private var documento: PDFDocument?
-    @State private var paginasPlan: [Pagina] = []
+    @State private var sesion = Self.nuevaSesion([])
+    @State private var pendiente: Salida?
     @State private var seleccion: Set<Pagina.ID> = []
     @State private var estado = EstadoTarea.listo
 
     private let columnas = [GridItem(.adaptive(minimum: 130, maximum: 170), spacing: 16)]
+
+    /// Dos planes son iguales si dan el mismo PDF: girar cuatro veces es no girar.
+    private static func nuevaSesion(_ plan: [Pagina]) -> SesionEdicion<[Pagina]> {
+        SesionEdicion(plan) { resultado($0) == resultado($1) }
+    }
+
+    private static func resultado(_ plan: [Pagina]) -> [OperacionesPDF.PaginaPlan] {
+        plan.map { OperacionesPDF.PaginaPlan(original: $0.original, giro: OperacionesPDF.normalizarGiro($0.giro)) }
+    }
+
+    private var paginasPlan: [Pagina] { sesion.actual }
+    private var sePuedeGuardar: Bool { documento != nil && hayCambios && estado != .trabajando }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,10 +44,11 @@ struct VistaPaginas: View {
             abrir(soloPDF(urls).first)
             return true
         }
+        .preguntaSinGuardar($pendiente, guardable: sePuedeGuardar, sinGuardar: { sesion.sinGuardar }, guardar: guardarCopia)
         .navigationTitle(modo == .rotar ? "Rotar páginas" : "Organizar páginas")
         .navigationSubtitle(origen?.lastPathComponent ?? "")
         .accionPrincipal("Guardar como…", atajo: KeyboardShortcut("s"),
-                         desactivada: documento == nil || !hayCambios || estado == .trabajando, accion: guardar)
+                         desactivada: !sePuedeGuardar) { Task { await guardarCopia() } }
         .toolbar { barra }
         .onDeleteCommand {
             if modo == .organizar { borrarSeleccion() }
@@ -75,6 +89,7 @@ struct VistaPaginas: View {
     private var barra: some ToolbarContent {
         ToolbarItemGroup {
             Button("Abrir…", systemImage: "folder") { abrir(Dialogos.elegirPDF(varios: false).first) }
+                .disabled(estado == .trabajando)
             if documento != nil {
                 Button("Girar a la izquierda", systemImage: "rotate.left") { girar(-90) }
                     .keyboardShortcut("l", modifiers: .command)
@@ -88,8 +103,13 @@ struct VistaPaginas: View {
                     Button("Borrar", systemImage: "trash", action: borrarSeleccion)
                         .disabled(seleccion.isEmpty || seleccion.count == paginasPlan.count)
                 }
-                Button("Deshacer cambios", systemImage: "arrow.uturn.backward", action: reiniciar)
-                    .disabled(!hayCambios)
+                Button("Volver al principio", systemImage: "arrow.counterclockwise") {
+                    sesion.cambiar { $0 = original }
+                    seleccion = []
+                }
+                .disabled(!hayCambios)
+                .help("Deja las páginas como estaban al abrir el PDF")
+                BotonesHistorial(sesion: sesion) { volver { $0.deshacer() } } rehacer: { volver { $0.rehacer() } }
             }
         }
     }
@@ -117,7 +137,7 @@ struct VistaPaginas: View {
         .contentShape(Rectangle())
         .onTapGesture { tocar(pagina) }
         .contextMenu { menu(pagina) }
-        .modifier(Reordenable(activo: modo == .organizar, pagina: pagina, paginas: $paginasPlan))
+        .modifier(Reordenable(activo: modo == .organizar, pagina: pagina, paginas: Binding { paginasPlan } set: { nuevo in sesion.cambiar { $0 = nuevo } }))
     }
 
     @ViewBuilder
@@ -128,11 +148,11 @@ struct VistaPaginas: View {
             Divider()
             Button("Duplicar") {
                 guard let i = paginasPlan.firstIndex(of: pagina) else { return }
-                paginasPlan.insert(Pagina(original: pagina.original, giro: pagina.giro), at: i + 1)
+                sesion.cambiar { $0.insert(Pagina(original: pagina.original, giro: pagina.giro), at: i + 1) }
             }
             Button("Borrar", role: .destructive) {
                 guard paginasPlan.count > 1 else { return }
-                paginasPlan.removeAll { $0.id == pagina.id }
+                sesion.cambiar { $0.removeAll { $0.id == pagina.id } }
                 seleccion.remove(pagina.id)
             }
         }
@@ -173,9 +193,11 @@ struct VistaPaginas: View {
     /// Sin selección, gira todas.
     private func girar(_ grados: Int, en ids: Set<Pagina.ID>? = nil) {
         let objetivo = ids ?? (seleccion.isEmpty ? Set(paginasPlan.map(\.id)) : seleccion)
-        for i in paginasPlan.indices where objetivo.contains(paginasPlan[i].id) {
-            // Se acumula sin normalizar para que la animación gire en el sentido pedido.
-            paginasPlan[i].giro += grados
+        sesion.cambiar { plan in
+            for i in plan.indices where objetivo.contains(plan[i].id) {
+                // Se acumula sin normalizar para que la animación gire en el sentido pedido.
+                plan[i].giro += grados
+            }
         }
     }
 
@@ -183,49 +205,59 @@ struct VistaPaginas: View {
         let indices = paginasPlan.indices.filter { seleccion.contains(paginasPlan[$0].id) }
         guard let primero = indices.first, let ultimo = indices.last else { return }
         if paso < 0, primero > 0 {
-            for i in indices { paginasPlan.swapAt(i, i - 1) }
+            sesion.cambiar { for i in indices { $0.swapAt(i, i - 1) } }
         } else if paso > 0, ultimo < paginasPlan.count - 1 {
-            for i in indices.reversed() { paginasPlan.swapAt(i, i + 1) }
+            sesion.cambiar { for i in indices.reversed() { $0.swapAt(i, i + 1) } }
         }
     }
 
     private func borrarSeleccion() {
         guard !seleccion.isEmpty, seleccion.count < paginasPlan.count else { return }
-        paginasPlan.removeAll { seleccion.contains($0.id) }
+        sesion.cambiar { $0.removeAll { seleccion.contains($0.id) } }
         seleccion = []
     }
 
-    private func reiniciar() {
-        paginasPlan = (1...max(1, documento?.pageCount ?? 1)).map { Pagina(original: $0) }
-        seleccion = []
+    /// Las páginas como estaban al abrir el PDF.
+    private var original: [Pagina] { (1...max(1, documento?.pageCount ?? 1)).map { Pagina(original: $0) } }
+
+    private func volver(_ cambio: (inout SesionEdicion<[Pagina]>) -> Void) {
+        cambio(&sesion)
+        seleccion.formIntersection(paginasPlan.map(\.id))
     }
 
     private func abrir(_ url: URL?) {
-        guard let url else { return }
+        guard let url, estado != .trabajando else { return }
+        if sesion.sinGuardar { pendiente = Salida { cargar(url) } } else { cargar(url) }
+    }
+
+    private func cargar(_ url: URL) {
         do {
             documento = try OperacionesPDF.abrir(url)
             origen = url
-            reiniciar()
+            sesion = Self.nuevaSesion(original)
+            seleccion = []
             estado = .listo
         } catch {
             estado = .fallo(error.localizedDescription)
         }
     }
 
-    private func guardar() {
-        guard let origen else { return }
+    /// Devuelve si se ha guardado.
+    private func guardarCopia() async -> Bool {
+        guard let origen, sePuedeGuardar else { return false }
         let sufijo = modo == .rotar ? "girado" : "organizado"
         guard let destino = Dialogos.guardarPDF(nombre: "\(origen.nombreSinExtension)-\(sufijo).pdf",
-                                                en: origen.deletingLastPathComponent()) else { return }
-        let plan = paginasPlan.map { OperacionesPDF.PaginaPlan(original: $0.original, giro: OperacionesPDF.normalizarGiro($0.giro)) }
+                                                en: origen.deletingLastPathComponent()) else { return false }
+        let puestas = paginasPlan, plan = Self.resultado(puestas)
         estado = .trabajando
-        Task {
-            do {
-                let total = try await enSegundoPlano { try OperacionesPDF.aplicar(plan, a: origen, en: destino) }
-                estado = .hecho(mensaje: "Guardado «\(destino.lastPathComponent)» con \(paginas(total))", archivos: [destino])
-            } catch {
-                estado = .fallo(error.localizedDescription)
-            }
+        do {
+            let total = try await enSegundoPlano { try OperacionesPDF.aplicar(plan, a: origen, en: destino) }
+            sesion.seHaGuardado(puestas)
+            estado = .hecho(mensaje: "Guardado «\(destino.lastPathComponent)» con \(paginas(total))", archivos: [destino])
+            return true
+        } catch {
+            estado = .fallo(error.localizedDescription)
+            return false
         }
     }
 }

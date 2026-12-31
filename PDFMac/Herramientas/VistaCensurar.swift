@@ -8,7 +8,9 @@ struct VistaCensurar: View {
     @State private var documento: PDFDocument?
     @State private var textos: [TextoPagina]?
     @State private var leidas = 0
-    @State private var marcas: [MarcaCensura] = []
+    @State private var sesion = SesionEdicion<[MarcaCensura]>([])
+    @State private var pendiente: Salida?
+    @FocusState private var enBusqueda: Bool
     @State private var pagina = 0
     @State private var busqueda = ""
     @State private var avisoBusqueda: String?
@@ -17,6 +19,13 @@ struct VistaCensurar: View {
     @State private var estado = EstadoTarea.listo
     @State private var lectura: Task<Void, Never>?
 
+    private var marcas: [MarcaCensura] { sesion.actual }
+    /// Cada cambio hecho desde la lista o la página es un paso.
+    private var marcasEditables: Binding<[MarcaCensura]> {
+        Binding { sesion.actual } set: { nuevas in sesion.cambiar { $0 = nuevas } }
+    }
+
+    private var sePuedeGuardar: Bool { origen != nil && activas > 0 && estado != .trabajando }
     private var total: Int { documento?.pageCount ?? 0 }
     private var activas: Int { marcas.filter { $0.activa && !$0.rects.isEmpty }.count }
 
@@ -28,7 +37,7 @@ struct VistaCensurar: View {
                         .frame(minWidth: 330, idealWidth: 370, maxWidth: 480)
                     VStack(spacing: 0) {
                         PaginaParaCensurar(url: origen, pagina: pagina, tamano: Censura.tamanoVisible(documento.page(at: pagina) ?? PDFPage()),
-                                           marcas: $marcas)
+                                           marcas: marcasEditables)
                         Divider()
                         TiraMiniaturas(url: origen, total: total, marcas: marcas, pagina: $pagina)
                             .frame(height: 112)
@@ -52,9 +61,16 @@ struct VistaCensurar: View {
             abrir(soloPDF(urls).first)
             return true
         }
+        .preguntaSinGuardar($pendiente, guardable: sePuedeGuardar, sinGuardar: { sesion.sinGuardar }, guardar: guardarCopia)
         .onDisappear { lectura?.cancel() }
         .navigationTitle("Censurar PDF")
-        .accionPrincipal("Censurar y guardar", desactivada: origen == nil || activas == 0 || estado == .trabajando, accion: guardar)
+        .accionPrincipal("Censurar y guardar", desactivada: !sePuedeGuardar) { Task { await guardarCopia() } }
+        .toolbar {
+            ToolbarItemGroup {
+                // En el buscador, ⌘Z deshace lo tecleado.
+                BotonesHistorial(sesion: sesion, activos: origen != nil && !enBusqueda) { sesion.deshacer() } rehacer: { sesion.rehacer() }
+            }
+        }
     }
 
     private var leyendo: Bool { documento != nil && textos == nil && lectura != nil }
@@ -67,7 +83,7 @@ struct VistaCensurar: View {
                 LabeledContent("Archivo") {
                     HStack {
                         Text("\(origen.lastPathComponent) · \(paginas(total))").lineLimit(1).truncationMode(.middle)
-                        Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }
+                        Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }.disabled(estado == .trabajando)
                     }
                 }
             }
@@ -75,6 +91,7 @@ struct VistaCensurar: View {
                 HStack {
                     TextField("Nombre, número…", text: $busqueda)
                         .onSubmit(buscar)
+                        .focused($enBusqueda)
                     Button("Marcar", action: buscar)
                         .disabled(textos == nil || busqueda.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
@@ -104,10 +121,10 @@ struct VistaCensurar: View {
                     Text("Aún no hay nada marcado. También puedes arrastrar sobre la página para tapar una zona a mano.")
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach($marcas) { $marca in
+                    ForEach(marcasEditables) { $marca in
                         FilaMarca(marca: $marca, actual: marca.pagina == pagina,
                                   ir: { pagina = marca.pagina },
-                                  quitar: { marcas.removeAll { $0.id == marca.id } })
+                                  quitar: { sesion.cambiar { $0.removeAll { $0.id == marca.id } } })
                     }
                 }
             } header: {
@@ -115,7 +132,7 @@ struct VistaCensurar: View {
                     Text(marcas.isEmpty ? "Marcas" : "Marcas · \(activas) de \(marcas.count) se taparán")
                     Spacer()
                     if !marcas.isEmpty {
-                        Button("Quitar todas") { marcas = [] }
+                        Button("Quitar todas") { sesion.cambiar { $0 = [] } }
                             .buttonStyle(.link)
                             .font(.callout)
                     }
@@ -133,13 +150,17 @@ struct VistaCensurar: View {
     // MARK: Acciones
 
     private func abrir(_ url: URL?) {
-        guard let url else { return }
+        guard let url, estado != .trabajando else { return }
+        if sesion.sinGuardar { pendiente = Salida { cargar(url) } } else { cargar(url) }
+    }
+
+    private func cargar(_ url: URL) {
         lectura?.cancel()
         do {
             let abierto = try OperacionesPDF.abrir(url)
             documento = abierto
             origen = url
-            marcas = []
+            sesion = SesionEdicion([])
             pagina = 0
             textos = nil
             leidas = 0
@@ -195,7 +216,7 @@ struct VistaCensurar: View {
 
     /// Añade las que no estaban ya (mismo trozo de la misma página).
     private func anadir(_ nuevas: [MarcaCensura]) -> Int {
-        var anadidas = 0
+        var anadidas = 0, marcas = marcas
         for marca in nuevas {
             let repetida = marcas.contains { otra in
                 otra.pagina == marca.pagina && otra.rango != nil && otra.rango == marca.rango
@@ -207,28 +228,31 @@ struct VistaCensurar: View {
         }
         // Por página y, dentro de cada una, de arriba abajo.
         marcas.sort { ($0.pagina, -($0.rects.first?.maxY ?? 0)) < ($1.pagina, -($1.rects.first?.maxY ?? 0)) }
+        sesion.cambiar { $0 = marcas }
         return anadidas
     }
 
-    private func guardar() {
-        guard let origen else { return }
+    /// Devuelve si se ha guardado.
+    private func guardarCopia() async -> Bool {
+        guard let origen, sePuedeGuardar else { return false }
         let lista = marcas, limpiar = quitarMetadatos
         let destino = OperacionesPDF.nombreLibre(en: origen.deletingLastPathComponent(), base: "\(origen.nombreSinExtension)-censurado")
         estado = .trabajando
-        Task {
-            do {
-                let resultado = try await enSegundoPlano {
-                    try Censura.censurar(origen, marcas: lista, quitarMetadatos: limpiar, en: destino)
-                }
-                var mensaje = "Guardado «\(destino.lastPathComponent)» · \(paginas(resultado.paginas)) tapadas"
-                    .replacingOccurrences(of: "1 página tapadas", with: "1 página tapada")
-                if resultado.notasQuitadas > 0 {
-                    mensaje += " · quitadas \(resultado.notasQuitadas) notas o enlaces con texto tapado"
-                }
-                estado = .hecho(mensaje: mensaje, archivos: [destino])
-            } catch {
-                estado = .fallo(error.localizedDescription)
+        do {
+            let resultado = try await enSegundoPlano {
+                try Censura.censurar(origen, marcas: lista, quitarMetadatos: limpiar, en: destino)
             }
+            var mensaje = "Guardado «\(destino.lastPathComponent)» · \(paginas(resultado.paginas)) tapadas"
+                .replacingOccurrences(of: "1 página tapadas", with: "1 página tapada")
+            if resultado.notasQuitadas > 0 {
+                mensaje += " · quitadas \(resultado.notasQuitadas) notas o enlaces con texto tapado"
+            }
+            sesion.seHaGuardado(lista)
+            estado = .hecho(mensaje: mensaje, archivos: [destino])
+            return true
+        } catch {
+            estado = .fallo(error.localizedDescription)
+            return false
         }
     }
 

@@ -9,8 +9,11 @@ struct VistaRellenar: View {
     /// leen sus valores y se pasan a una copia limpia del original.
     @State private var documento: PDFDocument?
     @State private var campos: [CampoFormulario] = []
-    /// Cómo venían al abrir, para saber si hay cambios sin guardar.
+    /// Cómo venían en el archivo.
     @State private var iniciales: [CampoFormulario] = []
+    /// Cómo estaban al abrir o al guardar por última vez, para saber si hay cambios sin guardar.
+    @State private var guardados: [CampoFormulario] = []
+    @State private var pendiente: Salida?
     @State private var xfa = TipoXFA.ninguno
     @State private var seleccion: Int?
     @AppStorage("rellenarAplanar") private var aplanar = false
@@ -59,10 +62,13 @@ struct VistaRellenar: View {
             abrir(soloPDF(urls).first)
             return true
         }
+        .preguntaSinGuardar($pendiente, guardable: sePuedeGuardar, sinGuardar: { terminarEscritura(); return campos != guardados }, guardar: guardarCopia)
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Rellenar formularios")
-        .accionPrincipal("Guardar…", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: documento == nil || estado == .trabajando, accion: guardar)
+        .accionPrincipal("Guardar…", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: !sePuedeGuardar) { tarea = Task { await guardarCopia() } }
     }
+
+    private var sePuedeGuardar: Bool { documento != nil && estado != .trabajando }
 
     private var resumen: String {
         let vacios = Formularios.pendientes(campos).count
@@ -78,15 +84,21 @@ struct VistaRellenar: View {
     }
 
     private func abrir(_ url: URL?) {
-        guard let url else { return }
+        guard let url, estado != .trabajando else { return }
+        terminarEscritura()
+        if campos != guardados { pendiente = Salida { cargar(url) } } else { cargar(url) }
+    }
+
+    private func cargar(_ url: URL) {
         do {
             let info = try Formularios.leer(url)
             let abierto = try OperacionesPDF.abrir(url)
             Formularios.redibujar(abierto)
             documento = abierto
             origen = url
-            campos = info.campos
             iniciales = info.campos
+            let leidos = Formularios.campos(de: abierto)
+            (campos, guardados) = (leidos, leidos)
             xfa = info.xfa
             seleccion = nil
             estado = xfa == .hibrido
@@ -96,6 +108,7 @@ struct VistaRellenar: View {
             documento = nil
             origen = nil
             campos = []
+            guardados = []
             estado = .fallo(error.localizedDescription)
         }
     }
@@ -107,46 +120,51 @@ struct VistaRellenar: View {
         if nuevos != campos { campos = nuevos }
     }
 
+    /// PDFKit guarda lo escrito en un campo al salir de él: se termina la edición.
+    private func terminarEscritura() {
+        guard documento != nil else { return }
+        (NSApp.mainWindow ?? NSApp.keyWindow)?.makeFirstResponder(nil)
+        leerCampos()
+    }
+
     private func siguienteVacio() {
         let vacios = Formularios.pendientes(campos)
         guard !vacios.isEmpty else { return }
         seleccion = (vacios.first { $0.id > (seleccion ?? -1) } ?? vacios[0]).id
     }
 
-    private func guardar() {
-        guard let origen, let documento else { return }
-        // PDFKit guarda lo escrito en un campo al salir de él: se termina la edición.
-        (NSApp.mainWindow ?? NSApp.keyWindow)?.makeFirstResponder(nil)
-        leerCampos()
+    /// Devuelve si se ha guardado.
+    private func guardarCopia() async -> Bool {
+        guard let origen, let documento, sePuedeGuardar else { return false }
+        terminarEscritura()
         if !aplanar && cambianBotones && !hayQpdf {
             estado = .fallo(ErrorFormulario.necesitaQpdf.localizedDescription)
-            return
+            return false
         }
         let campos = Formularios.campos(de: documento)
         if !hayQpdf && Formularios.hayTextosGirados(campos, en: documento) {
             estado = .fallo(ErrorFormulario.giradasSinQpdf.localizedDescription)
-            return
+            return false
         }
         let base = "\(origen.nombreSinExtension)-\(aplanar ? "aplanado" : "rellenado")"
         let propuesto = OperacionesPDF.nombreLibre(en: origen.deletingLastPathComponent(), base: base)
-        guard let destino = Dialogos.guardarPDF(nombre: propuesto.lastPathComponent, en: origen.deletingLastPathComponent()) else { return }
+        guard let destino = Dialogos.guardarPDF(nombre: propuesto.lastPathComponent, en: origen.deletingLastPathComponent()) else { return false }
         let aplanar = aplanar
         estado = .trabajando
-        tarea = Task {
-            do {
-                try await Formularios.guardar(origen, campos: campos, aplanar: aplanar, en: destino)
-                let vacios = Formularios.pendientes(campos).count
-                var mensaje = "Guardado «\(destino.lastPathComponent)»" + (aplanar ? ", aplanado" : "")
-                if vacios > 0 { mensaje += vacios == 1 ? ". Queda 1 campo vacío" : ". Quedan \(vacios) campos vacíos" }
-                estado = vacios > 0 ? .hechoConAviso(mensaje: mensaje, archivos: [destino]) : .hecho(mensaje: mensaje, archivos: [destino])
-                iniciales = campos
-            } catch is CancellationError {
-                estado = .fallo("Cancelado. No se ha guardado nada.")
-            } catch {
-                estado = .fallo(error.localizedDescription)
-            }
-            tarea = nil
+        do {
+            try await Formularios.guardar(origen, campos: campos, aplanar: aplanar, en: destino)
+            let vacios = Formularios.pendientes(campos).count
+            var mensaje = "Guardado «\(destino.lastPathComponent)»" + (aplanar ? ", aplanado" : "")
+            if vacios > 0 { mensaje += vacios == 1 ? ". Queda 1 campo vacío" : ". Quedan \(vacios) campos vacíos" }
+            guardados = campos
+            estado = vacios > 0 ? .hechoConAviso(mensaje: mensaje, archivos: [destino]) : .hecho(mensaje: mensaje, archivos: [destino])
+            return true
+        } catch is CancellationError {
+            estado = .fallo("Cancelado. No se ha guardado nada.")
+        } catch {
+            estado = .fallo(error.localizedDescription)
         }
+        return false
     }
 }
 

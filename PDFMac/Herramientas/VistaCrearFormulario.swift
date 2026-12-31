@@ -7,7 +7,7 @@ struct VistaCrearFormulario: View {
     @State private var tamanos: [CGSize] = []
     @State private var giradas: Set<Int> = []
     @State private var pagina = 0
-    @State private var campos: [CampoNuevo] = []
+    @State private var sesion = SesionEdicion<[CampoNuevo]>([])
     @State private var iniciales: [CampoNuevo] = []
     @State private var ajenos: [CampoAjeno] = []
     @State private var firmado = false
@@ -16,13 +16,10 @@ struct VistaCrearFormulario: View {
     @State private var herramienta: CampoNuevo.Clase? = .texto
     /// A qué grupo van las opciones nuevas; nil: a uno nuevo.
     @State private var grupoOpciones: UUID?
-    @State private var historial: [[CampoNuevo]] = []
-    /// Lo que se está escribiendo, para que deshacer no vaya letra a letra.
-    @State private var escribiendo: String?
-    @State private var sinGuardar = false
-    @State private var confirmarCambio = false
     @State private var confirmarFirma = false
-    @State private var pendiente: URL?
+    @State private var pendiente: Salida?
+    /// Cambia cada vez que se abre un PDF, para volver a dibujar la página aunque sea el mismo.
+    @State private var apertura = 0
     @State private var estado = EstadoTarea.listo
     @State private var tarea: Task<Void, Never>?
 
@@ -41,8 +38,15 @@ struct VistaCrearFormulario: View {
         case nada
     }
 
-    private struct ClavePagina: Equatable { let url: URL; let pagina: Int }
+    private struct ClavePagina: Equatable { let url: URL; let pagina: Int; let apertura: Int }
 
+    /// Los campos puestos. Antes de cambiarlos hay que llamar a `sesion.apuntar`.
+    private var campos: [CampoNuevo] {
+        get { sesion.actual }
+        nonmutating set { sesion.actual = newValue }
+    }
+
+    private var sePuedeGuardar: Bool { origen != nil && estado != .trabajando && campos != iniciales }
     private var visible: CGSize { tamanos.indices.contains(pagina) ? tamanos[pagina] : CGSize(width: 1, height: 1) }
     private var elegidos: [CampoNuevo] { campos.filter { seleccion.contains($0.id) } }
     /// El campo cuyas propiedades se enseñan: uno, o varios sitios del mismo.
@@ -58,20 +62,17 @@ struct VistaCrearFormulario: View {
                         .frame(minWidth: 360)
                 }
             } else {
-                ZonaSoltar(texto: "Elige el PDF que quieres convertir en formulario") { pedirCambio() }
+                ZonaSoltar(texto: "Elige el PDF que quieres convertir en formulario") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
             BarraEstado { AvisoTarea(estado: estado) }
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = soloPDF(urls).first else { return false }
-            pedirCambio(url)
+            abrir(url)
             return true
         }
-        .confirmationDialog("¿Dejar los campos sin guardar?", isPresented: $confirmarCambio) {
-            Button("Dejarlos y abrir otro", role: .destructive) { elegirYAbrir(pendiente) }
-        } message: {
-            Text("Los cambios en este PDF se perderán.")
-        }
+        .preguntaSinGuardar($pendiente, nota: firmado ? "Este PDF está firmado: la firma se conserva en la copia, pero algunos programas dirán que ha cambiado." : "",
+                            guardable: sePuedeGuardar, sinGuardar: { sesion.sinGuardar }, guardar: guardarCopia)
         .confirmationDialog("Este PDF ya está firmado", isPresented: $confirmarFirma) {
             Button("Guardar la copia", action: guardar)
         } message: {
@@ -80,8 +81,13 @@ struct VistaCrearFormulario: View {
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Crear formularios")
         .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s", modifiers: .command),
-                         desactivada: origen == nil || estado == .trabajando || campos == iniciales) {
+                         desactivada: !sePuedeGuardar) {
             if firmado { confirmarFirma = true } else { guardar() }
+        }
+        .toolbar {
+            ToolbarItemGroup {
+                BotonesHistorial(sesion: sesion, activos: origen != nil) { volver { $0.deshacer() } } rehacer: { volver { $0.rehacer() } }
+            }
         }
     }
 
@@ -93,7 +99,7 @@ struct VistaCrearFormulario: View {
                 LabeledContent("Archivo") {
                     HStack {
                         Text("\(origen.lastPathComponent) · \(paginas(tamanos.count))").lineLimit(1).truncationMode(.middle)
-                        Button("Cambiar…") { pedirCambio() }
+                        Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }.disabled(estado == .trabajando)
                     }
                 }
             }
@@ -143,7 +149,7 @@ struct VistaCrearFormulario: View {
     private func botonHerramienta(_ clase: CampoNuevo.Clase?, nombre: String, simbolo: String) -> some View {
         Button {
             herramienta = clase
-            escribiendo = nil
+            sesion.cortar()
             if clase != nil { seleccion = [] }
             if clase == .opcion { grupoOpciones = nil }
         } label: {
@@ -222,7 +228,7 @@ struct VistaCrearFormulario: View {
         Menu("Alinear") {
             ForEach(EdicionCampos.Alineacion.allCases) { a in
                 Button(a.nombre) {
-                    guardarHistorial()
+                    sesion.apuntar()
                     campos = EdicionCampos.alinear(campos, seleccion, a)
                 }
                 .disabled(elegidos.count < a.minimo)
@@ -233,10 +239,6 @@ struct VistaCrearFormulario: View {
     private var listaCampos: some View {
         Section("Campos (\(campos.count))") {
             HStack {
-                Button("Deshacer", action: deshacer)
-                    .keyboardShortcut("z", modifiers: .command)
-                    // Mientras se escribe, ⌘Z deshace lo tecleado.
-                    .disabled(historial.isEmpty || escribiendo != nil && !paginaActiva)
                 Button("Duplicar", action: duplicar)
                     .keyboardShortcut("d", modifiers: .command)
                     .disabled(seleccion.isEmpty)
@@ -248,7 +250,7 @@ struct VistaCrearFormulario: View {
             } else {
                 ForEach(CreadorFormularios.enOrden(campos)) { c in
                     Button {
-                        escribiendo = nil
+                        sesion.cortar()
                         herramienta = nil
                         pagina = c.pagina
                         seleccion = [c.id]
@@ -281,17 +283,10 @@ struct VistaCrearFormulario: View {
     // MARK: Cambiar propiedades
 
     private func cambiar(_ grupo: UUID, _ clave: String?, _ cambio: (inout CampoNuevo) -> Void) {
-        var nuevos = campos
-        for i in nuevos.indices where nuevos[i].grupo == grupo { cambio(&nuevos[i]) }
-        guard nuevos != campos else { return }
-        apuntar(clave.map { "\(grupo)-\($0)" })
-        campos = nuevos
-    }
-
-    /// Guarda cómo estaba antes, una sola vez por cada texto que se escribe.
-    private func apuntar(_ clave: String?) {
-        if clave == nil || clave != escribiendo { guardarHistorial() }
-        escribiendo = clave
+        // Lo que se escribe seguido en un recuadro es un solo cambio.
+        sesion.cambiar(clave.map { "\(grupo)-\($0)" }) { nuevos in
+            for i in nuevos.indices where nuevos[i].grupo == grupo { cambio(&nuevos[i]) }
+        }
     }
 
     private func deGrupo<T: Equatable>(_ ruta: WritableKeyPath<CampoNuevo, T>, _ c: CampoNuevo, _ clave: String?) -> Binding<T> {
@@ -300,9 +295,8 @@ struct VistaCrearFormulario: View {
 
     private func deSitio<T: Equatable>(_ ruta: WritableKeyPath<CampoNuevo, T>, _ c: CampoNuevo, _ clave: String?) -> Binding<T> {
         Binding { campos.first { $0.id == c.id }?[keyPath: ruta] ?? c[keyPath: ruta] } set: { nuevo in
-            guard let i = campos.firstIndex(where: { $0.id == c.id }), campos[i][keyPath: ruta] != nuevo else { return }
-            apuntar(clave.map { "\(c.id)-\($0)" })
-            campos[i][keyPath: ruta] = nuevo
+            guard let i = campos.firstIndex(where: { $0.id == c.id }) else { return }
+            sesion.cambiar(clave.map { "\(c.id)-\($0)" }) { $0[i][keyPath: ruta] = nuevo }
         }
     }
 
@@ -344,7 +338,7 @@ struct VistaCrearFormulario: View {
             .padding([.horizontal, .bottom], 16)
         }
         .background(.background.secondary)
-        .task(id: ClavePagina(url: origen, pagina: pagina)) { await cargarPagina(origen, pagina) }
+        .task(id: ClavePagina(url: origen, pagina: pagina, apertura: apertura)) { await cargarPagina(origen, pagina) }
     }
 
     private func cargarPagina(_ url: URL, _ indice: Int) async {
@@ -399,7 +393,7 @@ struct VistaCrearFormulario: View {
                 case .upArrow: CGSize(width: 0, height: -paso)
                 default: CGSize(width: 0, height: paso)
                 }
-                apuntar("flechas")
+                sesion.apuntar("flechas")
                 colocar(EdicionCampos.mover(marcosElegidos, d, en: visible))
                 return .handled
             }
@@ -476,7 +470,7 @@ struct VistaCrearFormulario: View {
             let d = CGSize(width: p.x - p0.x, height: p.y - p0.y)
             guard movido || hypot(d.width, d.height) > 1 else { return }
             if !movido {
-                guardarHistorial()
+                sesion.apuntar()
                 arrastre = .mover(inicio, movido: true, clic: clic)
             }
             colocar(EdicionCampos.mover(inicio, d, en: visible))
@@ -501,7 +495,7 @@ struct VistaCrearFormulario: View {
     }
 
     private func empezar(en p: CGPoint, escala: CGFloat) {
-        escribiendo = nil
+        sesion.cortar()
         activarPagina()
         let sumar = !NSEvent.modifierFlags.intersection([.shift, .command]).isEmpty
         // Las esquinas del elegido, antes que lo de debajo.
@@ -510,7 +504,7 @@ struct VistaCrearFormulario: View {
             // La más cercana: en una casilla pequeña las asas se tocan.
             if let n = e.indices.min(by: { hypot(e[$0].x - p.x, e[$0].y - p.y) < hypot(e[$1].x - p.x, e[$1].y - p.y) }),
                hypot(e[n].x - p.x, e[n].y - p.y) <= min(6 / escala, min(asas.width, asas.height) / 3) {
-                guardarHistorial()
+                sesion.apuntar()
                 arrastre = .estirar(c.id, fija: reales[3 - n])
                 return
             }
@@ -567,7 +561,7 @@ struct VistaCrearFormulario: View {
     }
 
     private func crear(_ clase: CampoNuevo.Clase, _ marco: CGRect) {
-        guardarHistorial()
+        sesion.apuntar()
         var c = CampoNuevo(clase: clase, pagina: pagina, marco: marco)
         if let ultimo = campos.last(where: { $0.clase == clase }) { (c.tamano, c.borde) = (ultimo.tamano, ultimo.borde) }
         if clase == .opcion {
@@ -587,17 +581,9 @@ struct VistaCrearFormulario: View {
 
     // MARK: Edición
 
-    private func guardarHistorial() {
-        historial.append(campos)
-        if historial.count > 100 { historial.removeFirst() }
-        escribiendo = nil
-        sinGuardar = true
-    }
-
-    private func deshacer() {
-        guard let anterior = historial.popLast() else { return }
-        campos = anterior
-        escribiendo = nil
+    /// Deshace o rehace.
+    private func volver(_ cambio: (inout SesionEdicion<[CampoNuevo]>) -> Void) {
+        cambio(&sesion)
         seleccion.formIntersection(campos.map(\.id))
         if !campos.contains(where: { $0.grupo == grupoOpciones }) { grupoOpciones = nil }
     }
@@ -605,7 +591,7 @@ struct VistaCrearFormulario: View {
     private func duplicar() {
         guard !seleccion.isEmpty else { return }
         let nuevos = EdicionCampos.duplicar(campos, seleccion, en: visible)
-        guardarHistorial()
+        sesion.apuntar()
         campos += nuevos
         seleccion = Set(nuevos.map(\.id))
     }
@@ -613,20 +599,20 @@ struct VistaCrearFormulario: View {
     private func repetir(_ c: CampoNuevo) {
         let nuevos = EdicionCampos.repetir(c, campos, paginas: tamanos)
         guard !nuevos.isEmpty else { return }
-        guardarHistorial()
+        sesion.apuntar()
         campos += nuevos
     }
 
     private func borrar() {
         guard !seleccion.isEmpty else { return }
-        guardarHistorial()
+        sesion.apuntar()
         campos.removeAll { seleccion.contains($0.id) }
         seleccion = []
         if !campos.contains(where: { $0.grupo == grupoOpciones }) { grupoOpciones = nil }
     }
 
     private func cambiarPagina(_ nueva: Int) {
-        escribiendo = nil
+        sesion.cortar()
         seleccion = []
         pagina = min(max(nueva, 0), max(tamanos.count - 1, 0))
     }
@@ -646,7 +632,7 @@ struct VistaCrearFormulario: View {
                     estado = .hechoConAviso(mensaje: "No se han encontrado huecos nuevos." + escaneo, archivos: [])
                     return
                 }
-                guardarHistorial()
+                sesion.apuntar()
                 var usados = campos.map(\.nombre)
                 let nuevos = r.campos.map { c in
                     var c = c
@@ -669,18 +655,12 @@ struct VistaCrearFormulario: View {
 
     // MARK: Abrir y guardar
 
-    private func pedirCambio(_ url: URL? = nil) {
-        guard estado != .trabajando else { return }
-        if sinGuardar, campos != iniciales {
-            pendiente = url
-            confirmarCambio = true
-        } else {
-            elegirYAbrir(url)
-        }
+    private func abrir(_ url: URL?) {
+        guard let url, estado != .trabajando else { return }
+        if sesion.sinGuardar { pendiente = Salida { cargar(url) } } else { cargar(url) }
     }
 
-    private func elegirYAbrir(_ url: URL?) {
-        guard let url = url ?? Dialogos.elegirPDF(varios: false).first else { return }
+    private func cargar(_ url: URL) {
         estado = .trabajando
         tarea = Task {
             do {
@@ -692,14 +672,12 @@ struct VistaCrearFormulario: View {
                 guard !Task.isCancelled else { return }
                 origen = url
                 (tamanos, giradas) = (medidas, giros)
-                (campos, iniciales, ajenos, firmado) = (leido.propios, leido.propios, leido.ajenos, leido.firmado)
+                (sesion, iniciales, ajenos, firmado) = (SesionEdicion(leido.propios), leido.propios, leido.ajenos, leido.firmado)
                 pagina = 0
                 imagen = nil
-                historial = []
+                apertura += 1
                 seleccion = []
-                escribiendo = nil
                 grupoOpciones = nil
-                sinGuardar = false
                 herramienta = campos.isEmpty ? .texto : nil
                 estado = .listo
             } catch {
@@ -710,8 +688,14 @@ struct VistaCrearFormulario: View {
     }
 
     private func guardar() {
-        guard let origen else { return }
-        let lista = campos.map { c in
+        tarea = Task { await guardarCopia() }
+    }
+
+    /// Devuelve si se ha guardado.
+    private func guardarCopia() async -> Bool {
+        guard let origen, sePuedeGuardar else { return false }
+        let puestos = campos
+        let lista = puestos.map { c in
             var c = c
             c.elementos = c.elementos.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             return c
@@ -720,14 +704,14 @@ struct VistaCrearFormulario: View {
         let base = origen.nombreSinExtension.replacingOccurrences(of: #"-formulario( \(\d+\))?$"#, with: "", options: .regularExpression)
         let destino = OperacionesPDF.nombreLibre(en: origen.deletingLastPathComponent(), base: "\(base)-formulario")
         estado = .trabajando
-        tarea = Task {
-            do {
-                try await CreadorFormularios.guardar(origen, campos: lista, en: destino)
-                estado = .hecho(mensaje: "Guardado «\(destino.lastPathComponent)»", archivos: [destino])
-                sinGuardar = false
-            } catch {
-                estado = .fallo(error.localizedDescription)
-            }
+        do {
+            try await CreadorFormularios.guardar(origen, campos: lista, en: destino)
+            estado = .hecho(mensaje: "Guardado «\(destino.lastPathComponent)»", archivos: [destino])
+            sesion.seHaGuardado(puestos)
+            return true
+        } catch {
+            estado = .fallo(error.localizedDescription)
+            return false
         }
     }
 }

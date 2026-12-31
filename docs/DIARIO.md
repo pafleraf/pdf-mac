@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.23 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.24 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -42,6 +42,7 @@ al pie de la barra lateral («Versión 0.1.23 · en desarrollo»).
 - 0.1.21: Firmar con certificado.
 - 0.1.22: Crear formularios.
 - 0.1.23: Rellenar formularios escribe derecho en páginas giradas.
+- 0.1.24: sesión de edición: avisos de cambios sin guardar, deshacer y rehacer.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1759,3 +1760,33 @@ veces y con campos que no dicen su giro. También se ha mirado a ojo con Poppler
 
 Queda igual lo que se ve al escribir en la app, y puede que en Vista Previa: ahí
 dibuja PDFKit.
+
+## Sesión de edición (31-dic-2026, versión 0.1.24)
+
+Cuatro pantallas llevaban cada una su propio historial y su propia manera de saber si había
+algo sin guardar. Ahora lo hace un solo módulo, `SesionEdicion.swift`: lo que hay, lo último
+que se guardó y hasta cien pasos para deshacer. Las palabras están en `CONTEXT.md`.
+
+- **Fallos arreglados.** En «Añadir texto» y «Crear formularios», lo que se cambiaba mientras se
+  guardaba contaba como guardado. En «Crear formularios» pasaba también al seguir escribiendo en
+  el mismo recuadro después de guardar. «Censurar», «Rellenar», «Organizar» y «Rotar» abrían
+  otro PDF sin avisar de que se perdía lo hecho.
+- **Sin guardar es una comparación.** Antes era una marca que se ponía y se quitaba a mano. Al
+  deshacer hasta lo guardado ya no queda nada pendiente, y girar una página cuatro veces
+  tampoco cuenta como cambio.
+- **La pregunta es la misma en ocho pantallas**: guardar copia, descartar o cancelar. Si el
+  guardado falla o se cancela, no se abre el otro PDF. Si se cambia algo mientras se guarda, se
+  vuelve a preguntar.
+- **Se puede seguir editando mientras se guarda**, también en «Subrayar» y «Marcadores», que
+  antes se bloqueaban.
+- **Extraer tablas.** Lo corregido en una tabla sin marcar no se guarda, así que sigue
+  pendiente y la pregunta lo dice.
+- **Reabrir el mismo PDF** en «Añadir texto» o «Crear formularios» dejaba la página cargando
+  para siempre. Salió al probar «Descartar».
+
+Doce pruebas nuevas del módulo; con la regla de antes fallan ocho. A mano, con archivos
+ficticios y guardados retrasados o fallidos a propósito, se ha visto la pregunta en las ocho
+pantallas. Sin probar a mano: la nota sobre la firma en los PDF firmados y arrastrar
+miniaturas en «Organizar».
+
+Falta preguntar al volver atrás, al cerrar la ventana y al salir de la app (0.1.25).

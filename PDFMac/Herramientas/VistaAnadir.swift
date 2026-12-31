@@ -7,16 +7,16 @@ struct VistaAnadir: View {
     @State private var origen: URL?
     @State private var total = 0
     @State private var pagina = 0
-    @State private var anadidos: [Anadido] = []
+    @State private var sesion = Self.nuevaSesion()
     @State private var seleccion: UUID?
     @State private var editando: UUID?
     /// nil: elegir y mover lo que ya está puesto.
     @State private var herramienta: Anadido.Clase? = .texto
     /// Cómo salen las cosas nuevas.
     @State private var estilo = Anadido(clase: .texto, pagina: 0, marco: .zero)
-    @State private var historial: [[Anadido]] = []
-    @State private var sinGuardar = false
-    @State private var confirmarCambio = false
+    @State private var pendiente: Salida?
+    /// Cambia cada vez que se abre un PDF, para volver a dibujar la página aunque sea el mismo.
+    @State private var apertura = 0
     @State private var estado = EstadoTarea.listo
 
     // Página.
@@ -40,7 +40,7 @@ struct VistaAnadir: View {
         case nada
     }
 
-    private struct ClavePagina: Equatable { let url: URL; let pagina: Int }
+    private struct ClavePagina: Equatable { let url: URL; let pagina: Int; let apertura: Int }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,7 +52,7 @@ struct VistaAnadir: View {
                         .frame(minWidth: 360)
                 }
             } else {
-                ZonaSoltar(texto: "Elige el PDF en el que quieres escribir") { pedirCambio() }
+                ZonaSoltar(texto: "Elige el PDF en el que quieres escribir") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
             BarraEstado {
                 AvisoTarea(estado: estado)
@@ -60,21 +60,35 @@ struct VistaAnadir: View {
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = soloPDF(urls).first else { return false }
-            pedirCambio(url)
+            abrir(url)
             return true
         }
-        .confirmationDialog("¿Dejar lo que has añadido sin guardar?", isPresented: $confirmarCambio) {
-            Button("Dejarlo y abrir otro", role: .destructive) { elegirYAbrir(pendiente) }
-        } message: {
-            Text("Lo añadido a este PDF se perderá.")
-        }
+        .preguntaSinGuardar($pendiente, guardable: sePuedeGuardar, sinGuardar: { sesion.sinGuardar }, guardar: guardarCopia)
         .navigationTitle("Añadir texto")
-        .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: origen == nil || utiles.isEmpty || estado == .trabajando, accion: guardar)
+        .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: !sePuedeGuardar) { Task { await guardarCopia() } }
+        .toolbar {
+            ToolbarItemGroup {
+                // Mientras se escribe, ⌘Z deshace lo tecleado en el propio texto.
+                BotonesHistorial(sesion: sesion, activos: origen != nil && editando == nil) { volver { $0.deshacer() } } rehacer: { volver { $0.rehacer() } }
+            }
+        }
     }
 
-    @State private var pendiente: URL?
+    /// Un texto vacío a medio poner no cuenta como cambio.
+    private static func nuevaSesion() -> SesionEdicion<[Anadido]> {
+        SesionEdicion([]) { utiles($0) == utiles($1) }
+    }
 
-    private var utiles: [Anadido] { anadidos.filter { !($0.clase == .texto && $0.texto.isEmpty) } }
+    private static func utiles(_ lista: [Anadido]) -> [Anadido] { lista.filter { !($0.clase == .texto && $0.texto.isEmpty) } }
+
+    /// Lo que hay puesto. Antes de cambiarlo hay que llamar a `sesion.apuntar`.
+    private var anadidos: [Anadido] {
+        get { sesion.actual }
+        nonmutating set { sesion.actual = newValue }
+    }
+
+    private var utiles: [Anadido] { Self.utiles(anadidos) }
+    private var sePuedeGuardar: Bool { origen != nil && !utiles.isEmpty && estado != .trabajando }
     private var seleccionado: Anadido? { anadidos.first { $0.id == seleccion } }
 
     // MARK: Panel
@@ -85,7 +99,7 @@ struct VistaAnadir: View {
                 LabeledContent("Archivo") {
                     HStack {
                         Text("\(origen.lastPathComponent) · \(paginas(total))").lineLimit(1).truncationMode(.middle)
-                        Button("Cambiar…") { pedirCambio() }
+                        Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }.disabled(estado == .trabajando)
                     }
                 }
             }
@@ -121,14 +135,8 @@ struct VistaAnadir: View {
                         .background(a.id == seleccion ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 4))
                     }
                 }
-                HStack {
-                    Button("Deshacer", action: deshacer)
-                        .keyboardShortcut("z", modifiers: .command)
-                        // Mientras se escribe, ⌘Z deshace lo tecleado en el propio texto.
-                        .disabled(historial.isEmpty || editando != nil)
-                    Button("Borrar lo elegido", role: .destructive, action: borrarSeleccion)
-                        .disabled(seleccion == nil)
-                }
+                Button("Borrar lo elegido", role: .destructive, action: borrarSeleccion)
+                    .disabled(seleccion == nil)
             }
             if anadidos.contains(where: { $0.clase == .tapar }) {
                 Section {
@@ -205,7 +213,8 @@ struct VistaAnadir: View {
         } set: { nuevo in
             estilo[keyPath: clave] = nuevo
             guard let i = anadidos.firstIndex(where: { $0.id == seleccion }), anadidos[i][keyPath: clave] != nuevo else { return }
-            guardarHistorial()
+            // Arrastrar el deslizador del tamaño es un solo cambio.
+            sesion.apuntar((clave as AnyKeyPath) == \Anadido.tamano ? "tamano-\(anadidos[i].id)" : nil)
             anadidos[i][keyPath: clave] = nuevo
             anadidos[i] = Anadidos.ajustado(anadidos[i])
         }
@@ -245,7 +254,7 @@ struct VistaAnadir: View {
             .padding([.horizontal, .bottom], 16)
         }
         .background(.background.secondary)
-        .task(id: ClavePagina(url: origen, pagina: pagina)) { await cargarPagina(origen, pagina) }
+        .task(id: ClavePagina(url: origen, pagina: pagina, apertura: apertura)) { await cargarPagina(origen, pagina) }
     }
 
     private func cargarPagina(_ url: URL, _ indice: Int) async {
@@ -423,7 +432,7 @@ struct VistaAnadir: View {
             let d = CGSize(width: p.x - p0.x, height: p.y - p0.y)
             guard movido || hypot(d.width, d.height) > 1, let i = indice(id) else { return }
             if !movido {
-                guardarHistorial()
+                sesion.apuntar()
                 self.arrastre = .mover(id, inicio: inicio, yaElegido: yaElegido, movido: true)
             }
             anadidos[i].marco.origin = dentro(inicio, movido: d)
@@ -458,7 +467,7 @@ struct VistaAnadir: View {
         activarPagina()
         if let h = herramienta {
             if [.recuadro, .tapar, .linea, .flecha].contains(h) {
-                guardarHistorial()
+                sesion.apuntar()
                 var nuevo = estilo
                 nuevo.id = UUID()
                 nuevo.clase = h
@@ -480,7 +489,7 @@ struct VistaAnadir: View {
         if let elegido = seleccionado, elegido.pagina == pagina {
             let margen = 7 / escala
             for (n, asa) in asas(elegido).enumerated() where hypot(asa.x - p.x, asa.y - p.y) <= margen {
-                guardarHistorial()
+                sesion.apuntar()
                 if elegido.clase.esLinea {
                     arrastre = .extremo(elegido.id, inicio: elegido, final: n == 1)
                 } else if elegido.clase == .texto {
@@ -523,7 +532,7 @@ struct VistaAnadir: View {
             // Un segundo clic en un texto lo edita.
             // Con la herramienta de texto, basta un clic.
             if !movido, yaElegido || herramienta == .texto, let a = anadidos.first(where: { $0.id == id }), a.clase == .texto {
-                guardarHistorial()
+                sesion.apuntar()
                 editando = id
             }
         case let .dibujar(id):
@@ -595,7 +604,7 @@ struct VistaAnadir: View {
             // El clic cae a media altura de la primera línea.
             nuevo.marco = CGRect(x: p.x, y: p.y - nuevo.tamano * 0.6, width: 0, height: 0)
             nuevo = Anadidos.ajustado(nuevo)
-            guardarHistorial()
+            sesion.apuntar()
             anadidos.append(nuevo)
             seleccion = nuevo.id
             editando = nuevo.id
@@ -620,14 +629,14 @@ struct VistaAnadir: View {
             return
         }
         nuevo.marco.origin = dentro(nuevo.marco, movido: .zero)
-        guardarHistorial()
+        sesion.apuntar()
         anadidos.append(nuevo)
         seleccion = nuevo.id
     }
 
     private func empujar(_ d: CGSize) {
         guard let i = anadidos.firstIndex(where: { $0.id == seleccion }) else { return }
-        guardarHistorial()
+        sesion.apuntar("flechas-\(anadidos[i].id)")
         anadidos[i].marco.origin = dentro(anadidos[i].marco, movido: d)
     }
 
@@ -644,22 +653,15 @@ struct VistaAnadir: View {
         }
     }
 
-    private func guardarHistorial() {
-        historial.append(anadidos)
-        if historial.count > 100 { historial.removeFirst() }
-        sinGuardar = true
-    }
-
-    private func deshacer() {
-        guard let anterior = historial.popLast() else { return }
-        editando = nil
-        anadidos = anterior
+    /// Deshace o rehace.
+    private func volver(_ cambio: (inout SesionEdicion<[Anadido]>) -> Void) {
+        cambio(&sesion)
         if let id = seleccion, indice(id) == nil { seleccion = nil }
     }
 
     private func borrarSeleccion() {
         guard let id = seleccion, let i = indice(id) else { return }
-        guardarHistorial()
+        sesion.apuntar()
         if editando == id { editando = nil }
         anadidos.remove(at: i)
         seleccion = nil
@@ -673,54 +675,48 @@ struct VistaAnadir: View {
 
     // MARK: Abrir y guardar
 
-    private func pedirCambio(_ url: URL? = nil) {
-        guard estado != .trabajando else { return }
+    private func abrir(_ url: URL?) {
+        guard let url, estado != .trabajando else { return }
         terminarEdicion()
-        if sinGuardar && !utiles.isEmpty {
-            pendiente = url
-            confirmarCambio = true
-        } else {
-            elegirYAbrir(url)
-        }
+        if sesion.sinGuardar { pendiente = Salida { cargar(url) } } else { cargar(url) }
     }
 
-    private func elegirYAbrir(_ url: URL?) {
-        guard let url = url ?? Dialogos.elegirPDF(varios: false).first else { return }
+    private func cargar(_ url: URL) {
         do {
             total = try OperacionesPDF.numeroDePaginas(url)
             origen = url
             pagina = 0
-            anadidos = []
-            historial = []
+            sesion = Self.nuevaSesion()
             imagenes = [:]
             seleccion = nil
             editando = nil
-            sinGuardar = false
             imagen = nil
+            apertura += 1
             estado = .listo
         } catch {
             estado = .fallo(error.localizedDescription)
         }
     }
 
-    private func guardar() {
+    /// Devuelve si se ha guardado.
+    private func guardarCopia() async -> Bool {
         terminarEdicion()
-        guard let origen, !utiles.isEmpty else { return }
+        guard let origen, sePuedeGuardar else { return false }
         let lista = utiles
         let destino = OperacionesPDF.nombreLibre(en: origen.deletingLastPathComponent(), base: "\(origen.nombreSinExtension)-editado")
         let tapa = lista.contains { $0.clase == .tapar }
         estado = .trabajando
-        Task {
-            do {
-                try await enSegundoPlano { try Anadidos.guardar(origen, anadidos: lista, en: destino) }
-                let mensaje = "Guardado «\(destino.lastPathComponent)»"
-                estado = tapa
-                    ? .hechoConAviso(mensaje: mensaje + ". Lo tapado en blanco sigue en el archivo", archivos: [destino])
-                    : .hecho(mensaje: mensaje, archivos: [destino])
-                sinGuardar = false
-            } catch {
-                estado = .fallo(error.localizedDescription)
-            }
+        do {
+            try await enSegundoPlano { try Anadidos.guardar(origen, anadidos: lista, en: destino) }
+            let mensaje = "Guardado «\(destino.lastPathComponent)»"
+            estado = tapa
+                ? .hechoConAviso(mensaje: mensaje + ". Lo tapado en blanco sigue en el archivo", archivos: [destino])
+                : .hecho(mensaje: mensaje, archivos: [destino])
+            sesion.seHaGuardado(lista)
+            return true
+        } catch {
+            estado = .fallo(error.localizedDescription)
+            return false
         }
     }
 }

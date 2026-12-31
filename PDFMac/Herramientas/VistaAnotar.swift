@@ -5,19 +5,10 @@ import UniformTypeIdentifiers
 /// Subrayar y comentar: marcar texto y poner notas en el PDF, que se pueden
 /// cambiar después aquí o en cualquier otro programa.
 struct VistaAnotar: View {
-    /// Una versión de la lista a la que se puede volver.
-    private struct Paso {
-        let marcas: [Anotacion]
-        /// La marca cuyo comentario se estaba escribiendo: sus letras cuentan como un solo cambio.
-        var escribiendo: String?
-    }
-
     @State private var origen: URL?
     @State private var lienzo: LienzoAnotaciones?
     @State private var visor = VisorAnotar()
-    @State private var marcas: [Anotacion] = []
-    /// Las marcas tal como se abrieron o se guardaron por última vez.
-    @State private var guardadas: [Anotacion] = []
+    @State private var sesion = SesionEdicion<[Anotacion]>([])
     @State private var elegida: String?
     @State private var sinTexto = 0
     /// La herramienta activa; sin ninguna, el ratón solo selecciona.
@@ -26,13 +17,13 @@ struct VistaAnotar: View {
     @AppStorage("anotarColorLineas") private var colorLineas = ColorMarca.rojo
     @AppStorage("anotarColorNota") private var colorNota = ColorMarca.amarillo
     @AppStorage("anotarAutor") private var autor = ""
-    @State private var anteriores: [Paso] = []
-    @State private var siguientes: [Paso] = []
     @State private var estado = EstadoTarea.listo
     /// El PDF que se quiere abrir cuando hay cambios sin guardar.
-    @State private var pendiente: URL?
+    @State private var pendiente: Salida?
     @FocusState private var enComentario: Bool
 
+    private var marcas: [Anotacion] { sesion.actual }
+    private var sePuedeGuardar: Bool { lienzo != nil && !trabajando && sesion.sinGuardar }
     private var trabajando: Bool { estado == .trabajando }
     private var marca: Anotacion? { marcas.first { $0.id == elegida } }
 
@@ -46,7 +37,6 @@ struct VistaAnotar: View {
                         .frame(minWidth: 340)
                     panel(origen).frame(minWidth: 240, idealWidth: 290, maxWidth: 420)
                 }
-                .disabled(trabajando)
             } else {
                 ZonaSoltar(texto: "Elige el PDF que quieres comentar") { abrir(Dialogos.elegirPDF(varios: false).first) }
             }
@@ -57,24 +47,13 @@ struct VistaAnotar: View {
             abrir(soloPDF(urls).first)
             return true
         }
-        .confirmationDialog("Hay cambios sin guardar", isPresented: Binding { pendiente != nil } set: { if !$0 { pendiente = nil } },
-                            presenting: pendiente) { url in
-            Button("Abrir sin guardar", role: .destructive) { cargar(url) }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("Si abres «\($0.lastPathComponent)» se pierden las marcas que no has guardado.")
-        }
+        .preguntaSinGuardar($pendiente, guardable: sePuedeGuardar, sinGuardar: { sesion.sinGuardar }, guardar: guardarCopia)
         .onAppear(perform: conectar)
         .navigationTitle("Subrayar y comentar")
-        .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s"), desactivada: lienzo == nil || trabajando || marcas == guardadas, accion: guardar)
+        .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s"), desactivada: !sePuedeGuardar) { Task { await guardarCopia() } }
         .toolbar {
             ToolbarItemGroup {
-                Button("Deshacer", systemImage: "arrow.uturn.backward") { volver(de: &anteriores, a: &siguientes) }
-                    .keyboardShortcut("z")
-                    .disabled(anteriores.isEmpty || trabajando)
-                Button("Rehacer", systemImage: "arrow.uturn.forward") { volver(de: &siguientes, a: &anteriores) }
-                    .keyboardShortcut("z", modifiers: [.command, .shift])
-                    .disabled(siguientes.isEmpty || trabajando)
+                BotonesHistorial(sesion: sesion) { volver { $0.deshacer() } } rehacer: { volver { $0.rehacer() } }
             }
         }
     }
@@ -94,7 +73,6 @@ struct VistaAnotar: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .disabled(trabajando)
     }
 
     private func boton(_ tipo: Anotacion.Tipo, _ nombre: String, _ tecla: KeyEquivalent, _ ayuda: String) -> some View {
@@ -173,7 +151,7 @@ struct VistaAnotar: View {
                 HStack {
                     Text(origen.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }
+                    Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }.disabled(trabajando)
                 }
                 if sinTexto > 0 {
                     Label(sinTexto == lienzo?.documento.pageCount
@@ -293,24 +271,20 @@ struct VistaAnotar: View {
 
     /// Todos los cambios pasan por aquí, para poder deshacerlos.
     private func cambiar(escribiendo: String? = nil, _ cambio: (inout [Anotacion]) -> Void) {
-        guard let lienzo, !trabajando else { return }
-        var nuevas = marcas
-        cambio(&nuevas)
-        guard nuevas != marcas else { return }
-        if escribiendo == nil || anteriores.last?.escribiendo != escribiendo {
-            anteriores.append(Paso(marcas: marcas, escribiendo: escribiendo))
+        guard let lienzo else { return }
+        let antes = marcas
+        sesion.cambiar(escribiendo) { lista in
+            let previa = lista
+            cambio(&lista)
+            if escribiendo == nil, lista != previa { lista = lista.enOrden(lienzo.documento) }
         }
-        siguientes = []
-        marcas = escribiendo == nil ? nuevas.enOrden(lienzo.documento) : nuevas
-        estado = .listo
+        if marcas != antes, !trabajando { estado = .listo }
     }
 
-    private func volver(de pila: inout [Paso], a otra: inout [Paso]) {
-        guard let paso = pila.popLast() else { return }
-        otra.append(Paso(marcas: marcas))
-        marcas = paso.marcas
+    private func volver(_ cambio: (inout SesionEdicion<[Anotacion]>) -> Void) {
+        cambio(&sesion)
         if marca == nil { elegida = nil }
-        estado = .listo
+        if !trabajando { estado = .listo }
     }
 
     private func borrar() {
@@ -350,8 +324,8 @@ struct VistaAnotar: View {
     // MARK: Abrir y guardar
 
     private func abrir(_ url: URL?) {
-        guard let url else { return }
-        if marcas == guardadas { cargar(url) } else { pendiente = url }
+        guard let url, !trabajando else { return }
+        if sesion.sinGuardar { pendiente = Salida { cargar(url) } } else { cargar(url) }
     }
 
     private func cargar(_ url: URL) {
@@ -359,9 +333,8 @@ struct VistaAnotar: View {
             let nuevo = try LienzoAnotaciones(url, enPantalla: true)
             lienzo = nuevo
             origen = url
-            marcas = nuevo.puestas.enOrden(nuevo.documento)
-            guardadas = marcas
-            (anteriores, siguientes, elegida, herramienta) = ([], [], nil, nil)
+            sesion = SesionEdicion(nuevo.puestas.enOrden(nuevo.documento))
+            (elegida, herramienta) = (nil, nil)
             sinTexto = Anotaciones.paginasSinTexto(nuevo.documento)
             estado = .listo
         } catch {
@@ -369,21 +342,22 @@ struct VistaAnotar: View {
         }
     }
 
-    private func guardar() {
-        guard let origen else { return }
+    /// Devuelve si se ha guardado.
+    private func guardarCopia() async -> Bool {
+        guard let origen, sePuedeGuardar else { return false }
         let lista = marcas
         let destino = OperacionesPDF.nombreLibre(en: origen.deletingLastPathComponent(), base: "\(origen.nombreSinExtension)-comentado")
         estado = .trabajando
-        Task {
-            do {
-                let r = try await enSegundoPlano { try Anotaciones.guardar(lista, de: origen, en: destino) }
-                guardadas = lista
-                var mensaje = "Guardado «\(destino.lastPathComponent)»: \(r.marcas == 0 ? "sin marcas" : r.marcas == 1 ? "1 marca" : "\(r.marcas) marcas")"
-                if !r.avisos.isEmpty { mensaje += ". Atención: " + r.avisos.joined(separator: "; ") }
-                estado = r.avisos.isEmpty ? .hecho(mensaje: mensaje, archivos: [destino]) : .hechoConAviso(mensaje: mensaje, archivos: [destino])
-            } catch {
-                estado = .fallo(error.localizedDescription)
-            }
+        do {
+            let r = try await enSegundoPlano { try Anotaciones.guardar(lista, de: origen, en: destino) }
+            sesion.seHaGuardado(lista)
+            var mensaje = "Guardado «\(destino.lastPathComponent)»: \(r.marcas == 0 ? "sin marcas" : r.marcas == 1 ? "1 marca" : "\(r.marcas) marcas")"
+            if !r.avisos.isEmpty { mensaje += ". Atención: " + r.avisos.joined(separator: "; ") }
+            estado = r.avisos.isEmpty ? .hecho(mensaje: mensaje, archivos: [destino]) : .hechoConAviso(mensaje: mensaje, archivos: [destino])
+            return true
+        } catch {
+            estado = .fallo(error.localizedDescription)
+            return false
         }
     }
 

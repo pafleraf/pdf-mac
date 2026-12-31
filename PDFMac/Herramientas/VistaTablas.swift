@@ -31,13 +31,25 @@ struct VistaTablas: View {
     @State private var convertir = true
     @State private var decimales = ConversorValores.Decimales.automatico
     @State private var formato = GuardarTablas.Formato.hojas
-    @State private var corregido = false
+    /// Las celdas como estaban al abrir o al guardar por última vez.
+    @State private var guardadas: [[[String]]] = []
     @State private var memoria = ConversorValores.Memoria()
-    @State private var pendiente: URL?
+    @State private var pendiente: Salida?
     @State private var estado = EstadoTarea.listo
     @State private var avance: String?
     @State private var tarea: Task<Void, Never>?
 
+    private var textos: [[[String]]] { piezas.map(\.celdas) }
+    private var sePuedeGuardar: Bool { !paraGuardar.isEmpty && !trabajando }
+    /// Las piezas de las tablas marcadas.
+    private var piezasParaGuardar: Set<Int> { Set(paraGuardar.flatMap(\.tabla.piezas)) }
+    private var quedanFuera: Bool {
+        let dentro = piezasParaGuardar
+        return piezas.indices.contains { !dentro.contains($0) && guardadas.indices.contains($0) && piezas[$0].celdas != guardadas[$0] }
+    }
+
+    /// Mientras se guarda se puede seguir corrigiendo; mientras se buscan tablas, no.
+    private var buscando: Bool { trabajando && avance != nil }
     private var trabajando: Bool { estado == .trabajando }
     private var lista: Lista? { listas.first { $0.id == elegida } }
     private var paraGuardar: [Lista] { listas.filter { !fuera.contains($0.id) } }
@@ -57,7 +69,7 @@ struct VistaTablas: View {
                         ContentUnavailableView("Elige una tabla", systemImage: "tablecells").frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .disabled(trabajando)
+                .disabled(buscando)
             } else {
                 ZonaSoltar(texto: "Elige el PDF con las tablas") { abrir(Dialogos.elegirPDF(varios: false).first) }
                     .disabled(trabajando)
@@ -78,20 +90,14 @@ struct VistaTablas: View {
             abrir(soloPDF(urls).first)
             return true
         }
-        .confirmationDialog("Hay correcciones sin guardar", isPresented: Binding { pendiente != nil } set: { if !$0 { pendiente = nil } },
-                            presenting: pendiente) { url in
-            Button("Abrir sin guardar", role: .destructive) { buscar(url) }
-            Button("Cancelar", role: .cancel) {}
-        } message: {
-            Text("Si abres «\($0.lastPathComponent)» se pierde lo que has corregido en las celdas.")
-        }
+        .preguntaSinGuardar($pendiente, nota: quedanFuera ? "Hay correcciones en tablas sin marcar, que no se guardan." : "", guardable: sePuedeGuardar, sinGuardar: { textos != guardadas }, guardar: guardarCopia)
         .onChange(of: elegida) { trozo = 0 }
         .onChange(of: unir) { rehacer() }
         .onChange(of: convertir) { rehacer() }
         .onChange(of: decimales) { rehacer() }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Extraer tablas")
-        .accionPrincipal(paraGuardar.count == 1 ? "Guardar 1 tabla" : "Guardar \(paraGuardar.count) tablas", atajo: KeyboardShortcut("s"), desactivada: paraGuardar.isEmpty || trabajando, accion: guardar)
+        .accionPrincipal(paraGuardar.count == 1 ? "Guardar 1 tabla" : "Guardar \(paraGuardar.count) tablas", atajo: KeyboardShortcut("s"), desactivada: !sePuedeGuardar) { tarea = Task { await guardarCopia() } }
     }
 
     // MARK: Lista de tablas
@@ -101,7 +107,7 @@ struct VistaTablas: View {
             HStack {
                 Text(origen.lastPathComponent).lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }
+                Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }.disabled(trabajando)
             }
             .padding(12)
             Divider()
@@ -294,7 +300,6 @@ struct VistaTablas: View {
         guard piezas[sitio.pieza].celdas[sitio.fila][c] != texto else { return }
         piezas[sitio.pieza].celdas[sitio.fila][c] = texto
         piezas[sitio.pieza].dudosas.remove(CeldaMD(fila: sitio.fila, columna: c))
-        corregido = true
         if let i = listas.firstIndex(where: { $0.tabla.piezas.contains(sitio.pieza) }) { listas[i].contenido = contenido(listas[i].tabla) }
         if !trabajando { estado = .listo }
     }
@@ -302,8 +307,8 @@ struct VistaTablas: View {
     // MARK: Trabajo
 
     private func abrir(_ url: URL?) {
-        guard let url else { return }
-        if corregido { pendiente = url } else { buscar(url) }
+        guard let url, !trabajando else { return }
+        if textos != guardadas { pendiente = Salida { buscar(url) } } else { buscar(url) }
     }
 
     private func buscar(_ url: URL) {
@@ -317,7 +322,8 @@ struct VistaTablas: View {
                         if avance != nil { avance = "Buscando tablas: página \(hechas) de \(total)" }
                     }
                 }
-                (origen, piezas, fuera, elegida, corregido) = (url, nuevas, [], nil, false)
+                (origen, piezas, fuera, elegida) = (url, nuevas, [], nil)
+                guardadas = nuevas.map(\.celdas)
                 memoria = ConversorValores.Memoria()
                 estado = .listo
                 rehacer()
@@ -329,19 +335,21 @@ struct VistaTablas: View {
         }
     }
 
-    private func guardar() {
-        guard let origen else { return }
+    /// Devuelve si se ha guardado.
+    private func guardarCopia() async -> Bool {
+        guard let origen, sePuedeGuardar else { return false }
         let tablas = paraGuardar.map { TablaParaGuardar(nombre: $0.nombre, paginas: $0.paginas, contenido: $0.contenido) }
-        let formato = formato
+        let formato = formato, puestos = textos, dentro = piezasParaGuardar
         estado = .trabajando
-        tarea = Task {
-            do {
-                let hechos = try await enSegundoPlano { try GuardarTablas.guardar(tablas, formato: formato, junto: origen) }
-                corregido = false
-                estado = .hecho(mensaje: hechos.count == 1 ? "Guardado «\(hechos[0].lastPathComponent)»" : "Guardados \(hechos.count) archivos CSV", archivos: hechos)
-            } catch {
-                estado = .fallo(error.localizedDescription)
-            }
+        do {
+            let hechos = try await enSegundoPlano { try GuardarTablas.guardar(tablas, formato: formato, junto: origen) }
+            // Lo corregido en una tabla sin marcar sigue sin guardar.
+            for i in dentro { guardadas[i] = puestos[i] }
+            estado = .hecho(mensaje: hechos.count == 1 ? "Guardado «\(hechos[0].lastPathComponent)»" : "Guardados \(hechos.count) archivos CSV", archivos: hechos)
+            return true
+        } catch {
+            estado = .fallo(error.localizedDescription)
+            return false
         }
     }
 }

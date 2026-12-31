@@ -8,30 +8,23 @@ struct VistaMarcadores: View {
         let pagina: Int
     }
 
-    /// Una versión del índice a la que se puede volver.
-    private struct Paso {
-        let marcadores: [Marcador]
-        /// El marcador cuyo título se estaba escribiendo: sus letras cuentan como un solo cambio.
-        var escribiendo: UUID?
-    }
-
     @State private var origen: URL?
     @State private var documento: Marcadores.Documento?
-    @State private var marcadores: [Marcador] = []
+    @State private var sesion = SesionEdicion<[Marcador]>([])
     @State private var elegido: UUID?
     /// La página de la vista previa, desde 1.
     @State private var pagina = 1
-    @State private var anteriores: [Paso] = []
-    @State private var siguientes: [Paso] = []
     @State private var estado = EstadoTarea.listo
     @State private var avance: String?
     @State private var tarea: Task<Void, Never>?
     @State private var preguntar = false
-    /// El índice tal como se abrió o se guardó por última vez.
-    @State private var guardados: [Marcador] = []
+    /// Mientras se guarda se puede seguir editando; mientras se abre o se buscan títulos, no.
+    @State private var guardando = false
     /// El PDF que se quiere abrir cuando hay cambios sin guardar.
-    @State private var pendiente: URL?
+    @State private var pendiente: Salida?
 
+    private var marcadores: [Marcador] { sesion.actual }
+    private var sePuedeGuardar: Bool { documento != nil && !trabajando && sesion.sinGuardar }
     private var trabajando: Bool { estado == .trabajando }
     private var indice: Int? { marcadores.indice(elegido) }
 
@@ -42,7 +35,7 @@ struct VistaMarcadores: View {
                     editor(origen).frame(minWidth: 380, idealWidth: 460)
                     previa(origen, total: documento.paginas).frame(minWidth: 280)
                 }
-                .disabled(trabajando)
+                .disabled(trabajando && !guardando)
             } else {
                 ZonaSoltar(texto: "Elige el PDF") { abrir(Dialogos.elegirPDF(varios: false).first) }
                     .disabled(trabajando)
@@ -57,13 +50,8 @@ struct VistaMarcadores: View {
             } acciones: {
                 if avance != nil { Button("Cancelar") { tarea?.cancel() } }
             }
-            .confirmationDialog("Hay cambios sin guardar", isPresented: Binding { pendiente != nil } set: { if !$0 { pendiente = nil } },
-                                presenting: pendiente) { url in
-                Button("Abrir sin guardar", role: .destructive) { cargar(url) }
-                Button("Cancelar", role: .cancel) {}
-            } message: {
-                Text("Si abres «\($0.lastPathComponent)» se pierden los cambios de este índice.")
-            }
+            .preguntaSinGuardar($pendiente, nota: documento?.firmado == true ? "En la copia, la firma digital de este PDF dejará de ser válida." : "",
+                                guardable: sePuedeGuardar, sinGuardar: { sesion.sinGuardar }, guardar: guardarCopia)
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard !trabajando else { return false }
@@ -82,7 +70,7 @@ struct VistaMarcadores: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Editar marcadores")
-        .accionPrincipal("Guardar marcadores", atajo: KeyboardShortcut("s"), desactivada: documento == nil || trabajando || marcadores == guardados, accion: guardar)
+        .accionPrincipal("Guardar marcadores", atajo: KeyboardShortcut("s"), desactivada: !sePuedeGuardar) { tarea = Task { await guardarCopia() } }
     }
 
     // MARK: Índice
@@ -93,7 +81,7 @@ struct VistaMarcadores: View {
                 HStack {
                     Text(origen.lastPathComponent).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }
+                    Button("Cambiar…") { abrir(Dialogos.elegirPDF(varios: false).first) }.disabled(trabajando)
                 }
                 if documento?.firmado == true {
                     Label("Este PDF lleva una firma digital. En la copia dejará de ser válida.", systemImage: "signature")
@@ -104,6 +92,7 @@ struct VistaMarcadores: View {
                     Button("Proponer con los títulos", systemImage: "wand.and.stars") {
                         if marcadores.isEmpty { proponer(sustituir: true) } else { preguntar = true }
                     }
+                    .disabled(trabajando)
                     .help("Busca los títulos del documento y monta un borrador del índice")
                     Spacer()
                     Button("Vaciar") { cambiar { $0 = [] } }
@@ -166,9 +155,9 @@ struct VistaMarcadores: View {
             boton("Sacar del capítulo", "arrow.left.to.line", activo: indice.map(marcadores.puedeSacar) ?? false) { mover { $0.sacar($1) } }
             boton("Meter en el marcador anterior", "arrow.right.to.line", activo: indice.map(marcadores.puedeMeter) ?? false) { mover { $0.meter($1) } }
             Spacer()
-            boton("Deshacer", "arrow.uturn.backward", activo: !anteriores.isEmpty) { volver(de: &anteriores, a: &siguientes) }
+            boton("Deshacer", "arrow.uturn.backward", activo: sesion.puedeDeshacer) { volver { $0.deshacer() } }
                 .keyboardShortcut("z")
-            boton("Rehacer", "arrow.uturn.forward", activo: !siguientes.isEmpty) { volver(de: &siguientes, a: &anteriores) }
+            boton("Rehacer", "arrow.uturn.forward", activo: sesion.puedeRehacer) { volver { $0.rehacer() } }
                 .keyboardShortcut("z", modifiers: [.command, .shift])
         }
     }
@@ -231,23 +220,15 @@ struct VistaMarcadores: View {
 
     /// Todos los cambios pasan por aquí, para poder deshacerlos.
     private func cambiar(escribiendo: UUID? = nil, _ cambio: (inout [Marcador]) -> Void) {
-        var nuevos = marcadores
-        cambio(&nuevos)
-        guard nuevos != marcadores else { return }
-        if escribiendo == nil || anteriores.last?.escribiendo != escribiendo {
-            anteriores.append(Paso(marcadores: marcadores, escribiendo: escribiendo))
-        }
-        siguientes = []
-        marcadores = nuevos
-        if !trabajando { estado = .listo }
+        let antes = marcadores
+        sesion.cambiar(escribiendo, cambio)
+        if marcadores != antes, !trabajando { estado = .listo }
     }
 
-    private func volver(de pila: inout [Paso], a otra: inout [Paso]) {
-        guard let paso = pila.popLast() else { return }
-        otra.append(Paso(marcadores: marcadores))
-        marcadores = paso.marcadores
+    private func volver(_ cambio: (inout SesionEdicion<[Marcador]>) -> Void) {
+        cambio(&sesion)
         if indice == nil { elegido = nil }
-        estado = .listo
+        if !trabajando { estado = .listo }
     }
 
     private func mover(_ cambio: (inout [Marcador], Int) -> Void) {
@@ -274,8 +255,8 @@ struct VistaMarcadores: View {
     // MARK: Trabajo
 
     private func abrir(_ url: URL?) {
-        guard let url else { return }
-        if marcadores == guardados { cargar(url) } else { pendiente = url }
+        guard let url, !trabajando else { return }
+        if sesion.sinGuardar { pendiente = Salida { cargar(url) } } else { cargar(url) }
     }
 
     private func cargar(_ url: URL) {
@@ -283,8 +264,8 @@ struct VistaMarcadores: View {
         tarea = Task {
             do {
                 let leido = try await Task.detached(priority: .userInitiated) { try await Marcadores.leer(url) }.value
-                (origen, documento, marcadores, guardados) = (url, leido, leido.marcadores, leido.marcadores)
-                (anteriores, siguientes, elegido, pagina) = ([], [], nil, 1)
+                (origen, documento, sesion) = (url, leido, SesionEdicion(leido.marcadores))
+                (elegido, pagina) = (nil, 1)
                 estado = .listo
             } catch {
                 estado = .fallo(error.localizedDescription)
@@ -316,20 +297,23 @@ struct VistaMarcadores: View {
         }
     }
 
-    private func guardar() {
-        guard let origen else { return }
+    /// Devuelve si se ha guardado.
+    private func guardarCopia() async -> Bool {
+        guard let origen, sePuedeGuardar else { return false }
         let lista = marcadores
         let destino = OperacionesPDF.nombreLibre(en: origen.deletingLastPathComponent(), base: "\(origen.nombreSinExtension)-marcadores")
+        guardando = true
+        defer { guardando = false }
         estado = .trabajando
-        tarea = Task {
-            do {
-                try await Task.detached(priority: .userInitiated) { try await Marcadores.guardar(lista, de: origen, en: destino) }.value
-                guardados = lista
-                let cuenta = lista.isEmpty ? "sin marcadores" : lista.count == 1 ? "1 marcador" : "\(lista.count) marcadores"
-                estado = .hecho(mensaje: "Guardado «\(destino.lastPathComponent)»: \(cuenta)", archivos: [destino])
-            } catch {
-                estado = .fallo(error.localizedDescription)
-            }
+        do {
+            try await Task.detached(priority: .userInitiated) { try await Marcadores.guardar(lista, de: origen, en: destino) }.value
+            sesion.seHaGuardado(lista)
+            let cuenta = lista.isEmpty ? "sin marcadores" : lista.count == 1 ? "1 marcador" : "\(lista.count) marcadores"
+            estado = .hecho(mensaje: "Guardado «\(destino.lastPathComponent)»: \(cuenta)", archivos: [destino])
+            return true
+        } catch {
+            estado = .fallo(error.localizedDescription)
+            return false
         }
     }
 }
