@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.25 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.26 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -44,6 +44,7 @@ al pie de la barra lateral («Versión 0.1.25 · en desarrollo»).
 - 0.1.23: Rellenar formularios escribe derecho en páginas giradas.
 - 0.1.24: sesión de edición: avisos de cambios sin guardar, deshacer y rehacer.
 - 0.1.25: avisos al volver atrás, al cerrar la ventana y al salir de la app.
+- 0.1.26: Traducir PDF.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1817,3 +1818,31 @@ nueve primeras. A mano, con archivos ficticios, se ha visto la pregunta al volve
 ocho pantallas («Organizar» usa la de «Rotar») y al cerrar en «Rellenar». También salir
 con dos ventanas, salir mientras se guarda y un guardado fallido a propósito. Sin probar: volver
 con el gesto de dos dedos o con ⌘[, y apagar el Mac con cambios.
+
+## Traducir PDF (31-dic-2026, versión 0.1.26)
+
+Tres pasos: quitar el texto, traducirlo por bloques y volver a escribirlo encima.
+
+- **Quitar el texto.** Se leen con qpdf el contenido de la página y sus grupos y se borran solo
+  las órdenes que escriben letras. El resto queda byte a byte. Los grupos se copian para cada
+  página, porque otra que no se traduce puede usar el mismo. Se quita todo el texto de la página
+  o nada: muchas órdenes escriben varias celdas a la vez y mueven lo que va detrás.
+- **Que no se pierda nada.** Se compara la página con texto y sin él. Si ha desaparecido tinta
+  lejos de las letras que dice el PDF, la página se deja como estaba. La misma comparación da el
+  color de cada texto.
+- **Bloques.** Vision agrupa los párrafos, listas y tablas, y las letras que se deja van en
+  líneas aparte. Hubo que corregirle varias cosas: juntaba elementos de lista y celdas, y partía
+  párrafos justificados.
+- **Traductor.** En lote, Apple devuelve el texto sin negrita; de uno en uno la conserva. Los
+  textos con un solo estilo van en lote y se les vuelve a poner; los mezclados, sueltos.
+- **Tiempos.** Con el Mac cargado, el modo fiel tardó de 7 a 14 s por párrafo. En pruebas
+  posteriores, 14 textos cortos en 11 s. El modo rápido no se ha medido: sus idiomas no están
+  descargados.
+
+Once pruebas nuevas, con un traductor de mentira. Al volver a escribir sin traducir 14 PDF de
+prueba, el número de letras coincide en todos. A mano, con documentos inventados: traducir del
+inglés, cancelar a mitad y seguir, elegir un texto con un clic, corregirlo (todo lo escrito en un
+campo se deshace de una vez), pasar de página y guardar. También los avisos de páginas intactas y
+de texto que no cabe, y la pregunta al volver atrás, al ir a «Ajustes» y al salir, que borran la
+copia temporal. Sin probar: descargar idiomas, el modo rápido, otros pares de idiomas, un
+guardado fallido y PDF reales.

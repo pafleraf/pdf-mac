@@ -113,8 +113,9 @@ enum ConversorMarkdown {
     /// Los bloques de cada página, en orden de lectura, y cuántas eran escaneos.
     /// Con `enderezar`, las páginas con el texto tumbado se analizan derechas:
     /// los marcos van en la página girada los grados que dice `giros`.
+    /// Con `solo`, las demás páginas salen vacías y sin analizar.
     static func leerPaginas(
-        _ origen: URL, enderezar: Bool = true, progreso: @Sendable (_ hechas: Int, _ total: Int) -> Void = { _, _ in }
+        _ origen: URL, enderezar: Bool = true, solo: Set<Int>? = nil, progreso: @Sendable (_ hechas: Int, _ total: Int) -> Void = { _, _ in }
     ) async throws -> (paginas: [[BloqueMD]], reconocidas: Int, giros: [Int]) {
         let documento = try OperacionesPDF.abrir(origen)
         let total = documento.pageCount
@@ -123,7 +124,7 @@ enum ConversorMarkdown {
         var giros = [Int](repeating: 0, count: total)
         for indice in 0..<total {
             try Task.checkCancellation()
-            guard let pagina = documento.page(at: indice) else { paginas.append([]); continue }
+            guard solo?.contains(indice) ?? true, let pagina = documento.page(at: indice) else { paginas.append([]); continue }
             var capa = CapaTexto(pagina)
             if capa == nil { reconocidas += 1 }
             if enderezar, let leida = capa, case let giro = Postura.giro(leida), giro != 0 {

@@ -44,6 +44,7 @@ struct VistaPrincipal: View {
                         case .pdfAMarkdown: VistaPDFAMarkdown()
                         case .tablas: VistaTablas()
                         case .pdfAWord: VistaPDFAWord()
+                        case .traducir: VistaTraducir()
                         case .censurar: VistaCensurar()
                         case .limpiar: VistaLimpiar()
                         case .ocr: VistaOCR()

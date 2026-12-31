@@ -4,15 +4,15 @@ import Testing
 @testable import PDF_Mac
 
 @Suite struct PruebasCategorias {
-    @Test func todosMuestraLasTreintaYTresEnSuOrden() {
+    @Test func todosMuestraLasTreintaYCuatroEnSuOrden() {
         #expect(Herramienta.lista(nil) == Herramienta.allCases)
-        #expect(Herramienta.lista(nil).count == 33)
+        #expect(Herramienta.lista(nil).count == 34)
     }
 
     @Test func cadaCategoriaTieneLasSuyas() {
         #expect(Herramienta.lista(.ordenar) == [.unir, .dividir, .rotar, .organizar, .hojas])
         #expect(Herramienta.lista(.optimizar) == [.comprimir, .reparar, .ocr, .lotes])
-        #expect(Herramienta.lista(.convertir) == [.pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .tablas, .pdfAWord, .pdfA])
+        #expect(Herramienta.lista(.convertir) == [.pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .tablas, .pdfAWord, .traducir, .pdfA])
         #expect(Herramienta.lista(.seguridad) == [.proteger, .firmar, .certificado, .censurar, .limpiar])
         #expect(Herramienta.lista(.editar) == [.marcaDeAgua, .numerar, .recortar, .tamano, .marcadores, .rellenar, .crearFormulario, .anadirTexto])
         #expect(Herramienta.lista(.revisar) == [.comparar, .anotar])

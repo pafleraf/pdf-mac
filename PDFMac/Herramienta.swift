@@ -50,6 +50,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case pdfAMarkdown
     case tablas
     case pdfAWord
+    case traducir
     case ocr
     case lotes
     case marcaDeAgua
@@ -88,6 +89,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAMarkdown: "PDF a Markdown"
         case .tablas: "Extraer tablas"
         case .pdfAWord: "PDF a Word"
+        case .traducir: "Traducir PDF"
         case .ocr: "Reconocer texto (OCR)"
         case .lotes: "Procesar varios PDF"
         case .marcaDeAgua: "Marca de agua"
@@ -126,6 +128,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAMarkdown: "Texto limpio en .md con títulos, tablas, listas y enlaces."
         case .tablas: "Pasa las tablas del PDF a Excel o CSV, también las escaneadas."
         case .pdfAWord: "Un .docx para editar, con títulos, listas, tablas e imágenes."
+        case .traducir: "Pasa el texto a otro idioma en el propio Mac, cada cosa en su sitio."
         case .ocr: "Hace buscable y copiable el texto de un escaneo."
         case .lotes: "Comprime, reconoce texto, limpia o pasa a PDF/A carpetas enteras."
         case .marcaDeAgua: "Pone un texto como «CONFIDENCIAL» en todas las páginas."
@@ -165,6 +168,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .pdfAMarkdown: "number.square"
         case .tablas: "tablecells"
         case .pdfAWord: "doc.richtext"
+        case .traducir: "translate"
         case .ocr: "text.viewfinder"
         case .lotes: "square.stack.3d.up"
         case .marcaDeAgua: "drop.halffull"
@@ -191,7 +195,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .unir, .dividir, .rotar, .organizar, .hojas: .ordenar
         case .comprimir, .reparar, .ocr, .lotes: .optimizar
-        case .pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .tablas, .pdfAWord, .pdfA: .convertir
+        case .pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .tablas, .pdfAWord, .traducir, .pdfA: .convertir
         case .proteger, .firmar, .certificado, .censurar, .limpiar: .seguridad
         case .marcaDeAgua, .numerar, .recortar, .tamano, .marcadores, .rellenar, .crearFormulario, .anadirTexto: .editar
         case .comparar, .anotar: .revisar
@@ -227,7 +231,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr, .pdfAMarkdown: 3
-        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes, .rellenar, .anadirTexto, .limpiar, .hojas, .tamano, .marcadores, .tablas, .pdfAWord, .lotes, .anotar, .certificado, .crearFormulario: 4
+        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes, .rellenar, .anadirTexto, .limpiar, .hojas, .tamano, .marcadores, .tablas, .pdfAWord, .lotes, .anotar, .certificado, .crearFormulario, .traducir: 4
         }
     }
 

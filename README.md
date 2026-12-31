@@ -2,7 +2,7 @@
 
 <img src="docs/capturas/icono.png" alt="Icono de PDF Mac: una hoja blanca y otra de cristal delante, sobre fondo rojo" width="128">
 
-App nativa para macOS, hecha en SwiftUI, con treinta y dos herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con treinta y cuatro herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, escribir encima de cualquier página y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -11,8 +11,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.25, en desarrollo. Es un proyecto personal; funciona y
-> tiene 355 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.26, en desarrollo. Es un proyecto personal; funciona y
+> tiene 366 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -56,6 +56,7 @@ fijarse en tildes ni mayúsculas, y Return abre la primera.
 | | PDF a Markdown | Texto limpio en `.md` con títulos, tablas, listas y enlaces, listo para pegar en un LLM | Vision, PDFKit |
 | | Extraer tablas | Pasa las tablas del PDF a Excel o CSV, también las escaneadas | Vision, PDFKit |
 | | PDF a Word | Un `.docx` para editar, con títulos, listas, tablas e imágenes | Vision, PDFKit |
+| | Traducir PDF | Pasa el texto a otro idioma en el propio Mac, con cada cosa en su sitio | qpdf, Translation, Vision |
 | | Convertir a PDF/A | Formato de archivo para guardar a largo plazo (PDF/A-2b) | Ghostscript, qpdf, veraPDF |
 | Seguridad PDF | Proteger con contraseña | Pone o quita la contraseña y los límites de impresión y copia | qpdf (AES-256) |
 | | Firmar | Dibujas tu firma una vez y la colocas en la página que quieras | PDFKit |
@@ -88,7 +89,7 @@ cuatro perfiles sin guardar nada, para ver cuánto ocuparía con cada uno.*
   guarda depende de la herramienta:
   - Junto al original, con un sufijo: OCR (`-ocr`), PDF/A (`-pdfa`), marca de
     agua (`-marca`), numeración (`-numerado`), firma (`-firmado`), firma con certificado (`-firmado-digital`),
-    comentarios (`-comentado`) y contraseñas (`-protegido` o `-sin-contrasena`).
+    comentarios (`-comentado`), traducción (el idioma, como `-es`) y contraseñas (`-protegido` o `-sin-contrasena`).
   - Junto al original, con el mismo nombre y extensión `.pdf`: Office a PDF.
   - En la carpeta que elijas: Comprimir (`-comprimido`), Procesar varios PDF
     (`-procesado`), Dividir y PDF a imagen.
@@ -119,7 +120,7 @@ Programas externos, según las herramientas que quieras usar:
 | Programa | Para qué | Instalación | Tamaño aprox. |
 |---|---|---|---|
 | Ghostscript | Comprimir, Reparar y PDF/A, también en «Procesar varios PDF» | `brew install ghostscript` | 200 MB |
-| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios, limpiar datos ocultos y firmar con certificado | `brew install qpdf` | 20 MB |
+| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios, limpiar datos ocultos, traducir y firmar con certificado | `brew install qpdf` | 20 MB |
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
@@ -450,6 +451,26 @@ original no cambia y el documento se ve en la propia ventana al terminar.
 
 Dos columnas pasan a una. El documento se vuelve a leer antes de darlo por
 guardado y se comparan el texto, las tablas y las imágenes.
+
+### Traducir PDF
+
+Traduce el texto de un PDF con el traductor de Apple, que trabaja en el propio Mac:
+el contenido no se envía a ningún sitio. Se guarda una copia (`informe-es.pdf`) con
+los fondos, las líneas y las imágenes del original y cada texto en su lugar.
+
+- **Idiomas.** El de origen se reconoce solo y se puede cambiar. Están los que trae
+  macOS; no hay catalán, gallego ni euskera.
+- **Modos.** «Rápido» y «Fiel». Cada uno usa sus propios idiomas: si no están
+  descargados, macOS pregunta antes de bajarlos. La app elige de entrada uno que ya
+  esté instalado.
+- **Revisar.** Se ven el original y la traducción a la vez. Un clic en la página lleva
+  a su texto, que se puede corregir, deshacer y rehacer. Si se cancela a mitad, se
+  conserva lo hecho y se puede seguir.
+- **El sitio.** El texto original se quita de la página, sin taparlo. La traducción
+  conserva el color, el tamaño, la negrita y la alineación. Si es más larga, la letra
+  baja hasta el 60 %; si ni así cabe, se avisa.
+- **Lo que no se toca.** Los números sueltos de las tablas, el texto en vertical y las
+  páginas escaneadas, tumbadas o con fuentes ilegibles, que se avisan.
 
 ### Convertir a PDF/A
 
@@ -851,6 +872,9 @@ pdf-mac/
 │   ├── GuardarTablas.swift     Guardar las tablas en Excel o CSV
 │   ├── ConversorWord.swift     Montar el documento de Word
 │   ├── DocumentoWord.swift     Escribir y volver a leer archivos .docx
+│   ├── QuitarTexto.swift       Quitar el texto de una página sin tocar lo demás
+│   ├── Traduccion.swift        Repartir el texto en bloques y volver a escribirlo
+│   ├── Traductor.swift         Idiomas y traductor de Apple
 │   ├── LectorDibujos.swift     Sitio de imágenes, gráficos y fuentes en la página
 │   ├── Censura.swift           Censurar: buscar, detectar, tapar y comprobar
 │   ├── Limpieza.swift          Leer y quitar los datos ocultos con qpdf
@@ -888,7 +912,7 @@ pdf-mac/
 
 ## Pruebas
 
-355 pruebas en 43 grupos, con Swift Testing. Antes de la primera vez hay que
+366 pruebas en 45 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -975,6 +999,7 @@ de la barra lateral.
   en «Censurar», «Organizar» y «Rotar».
 - **0.1.25** (31-dic-2026): esas ocho herramientas preguntan también al volver atrás, al cerrar
   la ventana y al salir de la app, y esperan si se está guardando.
+- **0.1.26** (31-dic-2026): Traducir PDF, en «Convertir PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -994,6 +1019,12 @@ de la barra lateral.
 - **PDF a Markdown** omite las imágenes y deja las listas anidadas en un solo
   nivel. En los escaneos, los títulos son aproximados y Vision puede perder
   textos muy cortos dentro de una tabla, como «T1» pegado al borde de una celda.
+- **Traducir PDF** usa Helvetica o Times en lugar de la letra original. No traduce
+  escaneos, texto dentro de imágenes, comentarios, campos de formulario ni marcadores.
+  Los subrayados dibujados aparte se quedan con el largo de antes. En las tablas sin
+  líneas el reparto es aproximado, y los números sueltos conservan su formato
+  («1,250.50»). La traducción puede tener errores: hay que revisarla. La descarga de
+  idiomas y el modo «Rápido» están sin probar.
 - **PDF a Word** no se ha probado con Microsoft Word, que no está instalado aquí:
   se ha comprobado con los esquemas del formato, LibreOffice y Vista Rápida.
   TextEdit lo abre, pero enseña los títulos sin formato, las listas numeradas con
