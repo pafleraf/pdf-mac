@@ -18,6 +18,7 @@ struct VistaPaginas: View {
     @State private var documento: PDFDocument?
     @State private var sesion = Self.nuevaSesion([])
     @State private var pendiente: Salida?
+    @Environment(ControlSalida.self) private var control
     @State private var seleccion: Set<Pagina.ID> = []
     @State private var estado = EstadoTarea.listo
 
@@ -48,7 +49,7 @@ struct VistaPaginas: View {
         .navigationTitle(modo == .rotar ? "Rotar páginas" : "Organizar páginas")
         .navigationSubtitle(origen?.lastPathComponent ?? "")
         .accionPrincipal("Guardar como…", atajo: KeyboardShortcut("s"),
-                         desactivada: !sePuedeGuardar) { Task { await guardarCopia() } }
+                         desactivada: !sePuedeGuardar) { Task { await control.guardar(guardarCopia) } }
         .toolbar { barra }
         .onDeleteCommand {
             if modo == .organizar { borrarSeleccion() }

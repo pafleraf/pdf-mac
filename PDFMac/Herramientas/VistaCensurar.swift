@@ -10,6 +10,7 @@ struct VistaCensurar: View {
     @State private var leidas = 0
     @State private var sesion = SesionEdicion<[MarcaCensura]>([])
     @State private var pendiente: Salida?
+    @Environment(ControlSalida.self) private var control
     @FocusState private var enBusqueda: Bool
     @State private var pagina = 0
     @State private var busqueda = ""
@@ -64,7 +65,7 @@ struct VistaCensurar: View {
         .preguntaSinGuardar($pendiente, guardable: sePuedeGuardar, sinGuardar: { sesion.sinGuardar }, guardar: guardarCopia)
         .onDisappear { lectura?.cancel() }
         .navigationTitle("Censurar PDF")
-        .accionPrincipal("Censurar y guardar", desactivada: !sePuedeGuardar) { Task { await guardarCopia() } }
+        .accionPrincipal("Censurar y guardar", desactivada: !sePuedeGuardar) { Task { await control.guardar(guardarCopia) } }
         .toolbar {
             ToolbarItemGroup {
                 // En el buscador, ⌘Z deshace lo tecleado.

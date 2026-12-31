@@ -18,6 +18,7 @@ struct VistaCrearFormulario: View {
     @State private var grupoOpciones: UUID?
     @State private var confirmarFirma = false
     @State private var pendiente: Salida?
+    @Environment(ControlSalida.self) private var control
     /// Cambia cada vez que se abre un PDF, para volver a dibujar la página aunque sea el mismo.
     @State private var apertura = 0
     @State private var estado = EstadoTarea.listo
@@ -688,7 +689,7 @@ struct VistaCrearFormulario: View {
     }
 
     private func guardar() {
-        tarea = Task { await guardarCopia() }
+        tarea = Task { await control.guardar(guardarCopia) }
     }
 
     /// Devuelve si se ha guardado.

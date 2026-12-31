@@ -20,8 +20,8 @@ struct VistaMarcadores: View {
     @State private var preguntar = false
     /// Mientras se guarda se puede seguir editando; mientras se abre o se buscan títulos, no.
     @State private var guardando = false
-    /// El PDF que se quiere abrir cuando hay cambios sin guardar.
     @State private var pendiente: Salida?
+    @Environment(ControlSalida.self) private var control
 
     private var marcadores: [Marcador] { sesion.actual }
     private var sePuedeGuardar: Bool { documento != nil && !trabajando && sesion.sinGuardar }
@@ -70,7 +70,7 @@ struct VistaMarcadores: View {
         }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Editar marcadores")
-        .accionPrincipal("Guardar marcadores", atajo: KeyboardShortcut("s"), desactivada: !sePuedeGuardar) { tarea = Task { await guardarCopia() } }
+        .accionPrincipal("Guardar marcadores", atajo: KeyboardShortcut("s"), desactivada: !sePuedeGuardar) { tarea = Task { await control.guardar(guardarCopia) } }
     }
 
     // MARK: Índice

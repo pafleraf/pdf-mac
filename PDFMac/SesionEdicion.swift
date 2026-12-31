@@ -91,6 +91,8 @@ struct SesionEdicion<Valor: Equatable> {
 @MainActor
 struct Salida {
     let seguir: () -> Void
+    /// Se cancela, o no se ha podido guardar.
+    var quedarse: () -> Void = {}
 
     enum Siguiente: Equatable { case seguir, quedarse, volverAPreguntar }
 
@@ -102,26 +104,54 @@ struct Salida {
 }
 
 extension View {
-    /// Pregunta qué hacer con los cambios sin guardar mientras haya una salida pendiente.
+    /// Pregunta qué hacer con los cambios sin guardar mientras haya una salida pendiente,
+    /// y también al volver atrás, al cerrar la ventana y al salir de la app.
     /// `guardar` devuelve si se ha guardado: con un fallo, o si se cancela, no se sale.
     func preguntaSinGuardar(_ pendiente: Binding<Salida?>, nota: String = "", guardable: Bool,
                             sinGuardar: @escaping () -> Bool, guardar: @escaping () async -> Bool) -> some View {
-        confirmationDialog(guardable ? "¿Quieres guardar los cambios?" : "¿Quieres descartar los cambios?",
-                           isPresented: Binding { pendiente.wrappedValue != nil } set: { if !$0 { pendiente.wrappedValue = nil } },
-                           presenting: pendiente.wrappedValue) { salida in
+        modifier(PreguntaSinGuardar(pendiente: pendiente, nota: nota, guardable: guardable, sinGuardar: sinGuardar, guardar: guardar))
+    }
+}
+
+private struct PreguntaSinGuardar: ViewModifier {
+    @Binding var pendiente: Salida?
+    let nota: String
+    let guardable: Bool
+    let sinGuardar: () -> Bool
+    let guardar: () async -> Bool
+    @Environment(ControlSalida.self) private var control
+    @Environment(\.dismiss) private var volver
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { control.entra(.init(sinGuardar: sinGuardar) { pendiente = $0 }) }
+            .onDisappear { control.sale() }
+            // El «Atrás» del sistema cierra la herramienta aunque no se le deje. Este pregunta antes.
+            .navigationBarBackButtonHidden()
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button("Atrás", systemImage: "chevron.backward") {
+                        control.salir { volver() }
+                    }
+                    .help("Volver a las herramientas")
+                }
+            }
+            .confirmationDialog(guardable ? "¿Quieres guardar los cambios?" : "¿Quieres descartar los cambios?",
+                           isPresented: Binding { pendiente != nil } set: { if !$0 { pendiente = nil } },
+                           presenting: pendiente) { salida in
             if guardable {
                 Button("Guardar copia") {
                     Task {
-                        switch await Salida.guardarAntes(guardar, sinGuardar: sinGuardar) {
+                        switch await Salida.guardarAntes({ await control.guardar(guardar) }, sinGuardar: sinGuardar) {
                         case .seguir: salida.seguir()
-                        case .volverAPreguntar: pendiente.wrappedValue = salida
-                        case .quedarse: break
+                        case .volverAPreguntar: pendiente = salida
+                        case .quedarse: salida.quedarse()
                         }
                     }
                 }
             }
             Button("Descartar los cambios", role: .destructive) { salida.seguir() }
-            Button("Cancelar", role: .cancel) {}
+            Button("Cancelar", role: .cancel) { salida.quedarse() }
         } message: { _ in
             Text((guardable ? "Si no los guardas, se perderán." : "Ahora no hay nada que guardar en una copia.") + (nota.isEmpty ? "" : " " + nota))
         }

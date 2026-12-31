@@ -18,8 +18,8 @@ struct VistaAnotar: View {
     @AppStorage("anotarColorNota") private var colorNota = ColorMarca.amarillo
     @AppStorage("anotarAutor") private var autor = ""
     @State private var estado = EstadoTarea.listo
-    /// El PDF que se quiere abrir cuando hay cambios sin guardar.
     @State private var pendiente: Salida?
+    @Environment(ControlSalida.self) private var control
     @FocusState private var enComentario: Bool
 
     private var marcas: [Anotacion] { sesion.actual }
@@ -50,7 +50,7 @@ struct VistaAnotar: View {
         .preguntaSinGuardar($pendiente, guardable: sePuedeGuardar, sinGuardar: { sesion.sinGuardar }, guardar: guardarCopia)
         .onAppear(perform: conectar)
         .navigationTitle("Subrayar y comentar")
-        .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s"), desactivada: !sePuedeGuardar) { Task { await guardarCopia() } }
+        .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s"), desactivada: !sePuedeGuardar) { Task { await control.guardar(guardarCopia) } }
         .toolbar {
             ToolbarItemGroup {
                 BotonesHistorial(sesion: sesion) { volver { $0.deshacer() } } rehacer: { volver { $0.rehacer() } }

@@ -14,6 +14,7 @@ struct VistaRellenar: View {
     /// Cómo estaban al abrir o al guardar por última vez, para saber si hay cambios sin guardar.
     @State private var guardados: [CampoFormulario] = []
     @State private var pendiente: Salida?
+    @Environment(ControlSalida.self) private var control
     @State private var xfa = TipoXFA.ninguno
     @State private var seleccion: Int?
     @AppStorage("rellenarAplanar") private var aplanar = false
@@ -65,7 +66,7 @@ struct VistaRellenar: View {
         .preguntaSinGuardar($pendiente, guardable: sePuedeGuardar, sinGuardar: { terminarEscritura(); return campos != guardados }, guardar: guardarCopia)
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Rellenar formularios")
-        .accionPrincipal("Guardar…", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: !sePuedeGuardar) { tarea = Task { await guardarCopia() } }
+        .accionPrincipal("Guardar…", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: !sePuedeGuardar) { tarea = Task { await control.guardar(guardarCopia) } }
     }
 
     private var sePuedeGuardar: Bool { documento != nil && estado != .trabajando }
@@ -123,7 +124,7 @@ struct VistaRellenar: View {
     /// PDFKit guarda lo escrito en un campo al salir de él: se termina la edición.
     private func terminarEscritura() {
         guard documento != nil else { return }
-        (NSApp.mainWindow ?? NSApp.keyWindow)?.makeFirstResponder(nil)
+        control.ventana?.makeFirstResponder(nil)
         leerCampos()
     }
 

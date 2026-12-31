@@ -11,8 +11,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.24, en desarrollo. Es un proyecto personal; funciona y
-> tiene 345 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.25, en desarrollo. Es un proyecto personal; funciona y
+> tiene 355 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -817,6 +817,7 @@ pdf-mac/
 │   ├── Herramienta.swift       Lista de herramientas y sus categorías
 │   ├── Comun.swift             Diálogos, zona para soltar archivos, avisos, botón principal
 │   ├── SesionEdicion.swift     Deshacer, rehacer y avisar de cambios sin guardar
+│   ├── ControlSalida.swift     Preguntar al volver atrás, cerrar la ventana y salir
 │   ├── OperacionesPDF.swift    Unir, dividir y aplicar un plan de páginas
 │   ├── Hojas.swift             Varias páginas por hoja y folleto
 │   ├── Rangos.swift            Interpreta rangos como «1-3, 5, 8-»
@@ -887,7 +888,7 @@ pdf-mac/
 
 ## Pruebas
 
-345 pruebas en 42 grupos, con Swift Testing. Antes de la primera vez hay que
+355 pruebas en 43 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -972,14 +973,16 @@ de la barra lateral.
 - **0.1.24** (31-dic-2026): ocho herramientas preguntan antes de abrir otro PDF si hay
   cambios sin guardar. Rehacer en «Añadir texto» y «Crear formularios»; deshacer y rehacer
   en «Censurar», «Organizar» y «Rotar».
+- **0.1.25** (31-dic-2026): esas ocho herramientas preguntan también al volver atrás, al cerrar
+  la ventana y al salir de la app, y esperan si se está guardando.
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
 
 ## Limitaciones conocidas
 
-- **Los cambios sin guardar se pierden al volver** a la pantalla de herramientas, al cerrar la
-  ventana y al salir de la app. Solo se pregunta al abrir otro PDF en la misma herramienta.
+- **Apagar o reiniciar el Mac con cambios sin guardar** detiene el apagado: la app pregunta y,
+  después de contestar, hay que volver a pedirlo.
 - **Solo Apple Silicon y macOS 27.** No hay versión para Intel ni para
   sistemas anteriores.
 - **Sin firma de desarrollador.** Al pasar la app a otro Mac, Gatekeeper la

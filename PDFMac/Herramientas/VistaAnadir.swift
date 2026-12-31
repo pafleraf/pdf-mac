@@ -15,6 +15,7 @@ struct VistaAnadir: View {
     /// Cómo salen las cosas nuevas.
     @State private var estilo = Anadido(clase: .texto, pagina: 0, marco: .zero)
     @State private var pendiente: Salida?
+    @Environment(ControlSalida.self) private var control
     /// Cambia cada vez que se abre un PDF, para volver a dibujar la página aunque sea el mismo.
     @State private var apertura = 0
     @State private var estado = EstadoTarea.listo
@@ -65,7 +66,7 @@ struct VistaAnadir: View {
         }
         .preguntaSinGuardar($pendiente, guardable: sePuedeGuardar, sinGuardar: { sesion.sinGuardar }, guardar: guardarCopia)
         .navigationTitle("Añadir texto")
-        .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: !sePuedeGuardar) { Task { await guardarCopia() } }
+        .accionPrincipal("Guardar copia", atajo: KeyboardShortcut("s", modifiers: .command), desactivada: !sePuedeGuardar) { Task { await control.guardar(guardarCopia) } }
         .toolbar {
             ToolbarItemGroup {
                 // Mientras se escribe, ⌘Z deshace lo tecleado en el propio texto.

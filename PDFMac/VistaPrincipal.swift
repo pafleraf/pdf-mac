@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct VistaPrincipal: View {
+    /// Para que la app sepa de esta ventana al salir.
+    var alAbrir: (ControlSalida) -> Void = { _ in }
+    @State private var control = ControlSalida()
     @State private var estadoMotor = "Buscando Ghostscript…"
     @State private var ruta: [Herramienta] = []
     @State private var busqueda = ""
@@ -64,6 +67,9 @@ struct VistaPrincipal: View {
             }
         }
         .frame(minWidth: 720, minHeight: 480)
+        .background(VigilarVentana(control: control))
+        .environment(control)
+        .onAppear { alAbrir(control) }
         .onChange(of: ruta.isEmpty) { _, enInicio in
             // Dentro de una herramienta el sitio es para el PDF.
             withAnimation {
@@ -86,9 +92,11 @@ struct VistaPrincipal: View {
         List(selection: Binding<String?> { buscando ? nil : elegida } set: { nueva in
             // Con la barra oculta (dentro de una herramienta) el cambio no viene de un clic: no se sale de ella.
             guard let nueva, ruta.isEmpty || columnas != .detailOnly else { return }
-            elegida = nueva
-            busqueda = ""
-            ruta = []
+            control.salir {
+                elegida = nueva
+                busqueda = ""
+                ruta = []
+            }
         }) {
             Label("Todos", systemImage: "tray.full").tag("")
             Section("Categorías") {

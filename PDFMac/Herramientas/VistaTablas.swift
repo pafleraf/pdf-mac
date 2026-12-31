@@ -35,6 +35,7 @@ struct VistaTablas: View {
     @State private var guardadas: [[[String]]] = []
     @State private var memoria = ConversorValores.Memoria()
     @State private var pendiente: Salida?
+    @Environment(ControlSalida.self) private var control
     @State private var estado = EstadoTarea.listo
     @State private var avance: String?
     @State private var tarea: Task<Void, Never>?
@@ -97,7 +98,7 @@ struct VistaTablas: View {
         .onChange(of: decimales) { rehacer() }
         .onDisappear { tarea?.cancel() }
         .navigationTitle("Extraer tablas")
-        .accionPrincipal(paraGuardar.count == 1 ? "Guardar 1 tabla" : "Guardar \(paraGuardar.count) tablas", atajo: KeyboardShortcut("s"), desactivada: !sePuedeGuardar) { tarea = Task { await guardarCopia() } }
+        .accionPrincipal(paraGuardar.count == 1 ? "Guardar 1 tabla" : "Guardar \(paraGuardar.count) tablas", atajo: KeyboardShortcut("s"), desactivada: !sePuedeGuardar) { tarea = Task { await control.guardar(guardarCopia) } }
     }
 
     // MARK: Lista de tablas

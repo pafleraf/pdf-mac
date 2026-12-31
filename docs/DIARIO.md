@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.24 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.25 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -43,6 +43,7 @@ al pie de la barra lateral («Versión 0.1.24 · en desarrollo»).
 - 0.1.22: Crear formularios.
 - 0.1.23: Rellenar formularios escribe derecho en páginas giradas.
 - 0.1.24: sesión de edición: avisos de cambios sin guardar, deshacer y rehacer.
+- 0.1.25: avisos al volver atrás, al cerrar la ventana y al salir de la app.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1790,3 +1791,29 @@ pantallas. Sin probar a mano: la nota sobre la firma en los PDF firmados y arras
 miniaturas en «Organizar».
 
 Falta preguntar al volver atrás, al cerrar la ventana y al salir de la app (0.1.25).
+
+## Avisos al volver, cerrar y salir (31-dic-2026, versión 0.1.25)
+
+Cada ventana tiene un `ControlSalida`. La herramienta le cuenta si tiene algo sin guardar, y
+«Atrás», cerrar y salir le piden permiso. Antes se hizo un prototipo aparte, y de ahí salen
+estas decisiones:
+
+- **Botón «Atrás» propio.** El del sistema cierra la herramienta aunque la app rechace el
+  cambio. El propio se ve igual y solo está en las ocho herramientas que preguntan.
+- **Cerrar.** Un delegado se pone delante del de SwiftUI, le pasa todo lo demás y frena el
+  cierre hasta que se contesta.
+- **Salir.** Con `.terminateLater` se paran las tareas y un guardado no acabaría nunca. La
+  salida se cancela, se pregunta ventana por ventana y se vuelve a pedir. Si en una se cancela
+  o falla el guardado, no se cierra ninguna. Por lo mismo, si se está apagando el Mac, el
+  apagado se detiene.
+- **Si se está guardando**, se espera. Si el guardado falla, no se sale y se ve el fallo.
+- **La pregunta tiene que haberse ido** antes de cerrar o salir. Con ella a la vista AppKit no
+  hace nada, y tras «Descartar» la ventana se quedaba abierta.
+- «Rellenar» terminaba la escritura en la ventana principal, que al salir podía ser otra. Ahora
+  lo hace en la suya.
+
+Diez pruebas nuevas, con herramientas de mentira; con el comportamiento anterior fallaban las
+nueve primeras. A mano, con archivos ficticios, se ha visto la pregunta al volver atrás en las
+ocho pantallas («Organizar» usa la de «Rotar») y al cerrar en «Rellenar». También salir
+con dos ventanas, salir mientras se guarda y un guardado fallido a propósito. Sin probar: volver
+con el gesto de dos dedos o con ⌘[, y apagar el Mac con cambios.

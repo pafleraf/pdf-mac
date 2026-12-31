@@ -20,7 +20,7 @@ _Evitar_: acción, operación
 Cambios seguidos sobre lo mismo que cuentan como un solo paso.
 
 **Salida**:
-Lo que haría perder los cambios sin guardar, como abrir otro PDF. Antes se pregunta si guardar una copia, descartar o cancelar.
+Lo que haría perder los cambios sin guardar, como abrir otro PDF, volver atrás, cerrar la ventana o salir de la app. Antes se pregunta si guardar una copia, descartar o cancelar.
 _Evitar_: cierre
 
 **Copia**:
