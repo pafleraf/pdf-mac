@@ -222,6 +222,60 @@ let danado = destino.appendingPathComponent("06-danado.pdf")
 try mixto.prefix(mixto.count * 6 / 10).write(to: danado)
 generados.append(danado)
 
+/// Un escaneo mal hecho a 200 ppp: torcido, con borde negro, sombra y grano.
+func escaneoTorcido(_ n: Int) -> CGImage {
+    let escala: CGFloat = 200 / 72
+    let ancho = Int(a4.width * escala), alto = Int(a4.height * escala)
+    let ctx = CGContext(data: nil, width: ancho, height: alto, bitsPerComponent: 8, bytesPerRow: ancho * 4, space: rgb,
+                        bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    ctx.setFillColor(gray: 0.05, alpha: 1)
+    ctx.fill(CGRect(x: 0, y: 0, width: ancho, height: alto))
+    ctx.scaleBy(x: escala, y: escala)
+    ctx.translateBy(x: a4.midX, y: a4.midY)
+    ctx.rotate(by: [-2.3, 1.7, 3.4, -1.2, 0.8, -4.5][n] * .pi / 180)
+    ctx.translateBy(x: -a4.midX, y: -a4.midY)
+    ctx.saveGState()
+    ctx.clip(to: a4.insetBy(dx: 10, dy: 10))
+    let papel = CGGradient(colorsSpace: rgb, colors: [CGColor(red: 0.95, green: 0.93, blue: 0.88, alpha: 1), CGColor(red: 0.62, green: 0.6, blue: 0.56, alpha: 1)] as CFArray, locations: [0, 1])!
+    ctx.drawLinearGradient(papel, start: CGPoint(x: 110, y: 720), end: CGPoint(x: a4.maxX, y: 36), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    ctx.restoreGState()
+    let hoja = a4.insetBy(dx: margen, dy: margen)
+    func lapiz() {
+        ctx.setStrokeColor(gray: 0.3, alpha: 0.25)
+        ctx.move(to: CGPoint(x: 110, y: 90))
+        for i in 1...30 { ctx.addLine(to: CGPoint(x: 110 + i * 4, y: 90 + i % 2 * 16)) }
+        ctx.strokePath()
+    }
+    switch n {
+    case 0, 5: // Texto, sello y una firma a lápiz.
+        dibujarTexto(parrafo + "\n\n" + parrafo + "\n\n" + parrafo, en: hoja.divided(atDistance: 560, from: .maxYEdge).slice, ctx: ctx, fuente: "Times New Roman", tamano: 12)
+        ctx.setStrokeColor(red: 0.2, green: 0.3, blue: 0.75, alpha: 0.6)
+        ctx.setLineWidth(2)
+        ctx.strokeEllipse(in: CGRect(x: 400, y: 80, width: 95, height: 60))
+        ctx.setLineWidth(1)
+        lapiz()
+    case 1: // Con una foto.
+        let (arriba, abajo) = hoja.divided(atDistance: 330, from: .maxYEdge)
+        ctx.draw(imagenFoto(ancho: 1200, alto: 900, semilla: 31), in: ajustar(CGSize(width: 1200, height: 900), en: arriba))
+        dibujarTexto(parrafo + "\n\n" + parrafo, en: abajo.insetBy(dx: 0, dy: 20), ctx: ctx, tamano: 11)
+    case 2: dibujarGrafico(ctx: ctx, en: hoja.insetBy(dx: 20, dy: 200), semilla: 5)
+    case 4: lapiz() // Casi vacía; la 4.ª lo está del todo.
+    default: break
+    }
+    let datos = ctx.data!.assumingMemoryBound(to: UInt8.self)
+    var azar = Aleatorio(estado: UInt64(n + 41))
+    for i in 0..<ancho * alto {
+        let grano = Int(azar.next() >> 60) - 8
+        for k in 0..<3 { datos[i * 4 + k] = UInt8(clamping: Int(datos[i * 4 + k]) + grano) }
+    }
+    return ctx.makeImage()!
+}
+
+// 7. Escaneo torcido para «Mejorar escaneos»: la 4.ª página va vacía y la 5.ª solo lleva lápiz.
+generados.append(crearPDF("07-escaneado-torcido.pdf", paginas: 6) { ctx, n in
+    ctx.draw(comoJPEG(escaneoTorcido(n), calidad: 0.8), in: a4)
+})
+
 for url in generados {
     let bytes = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
     print(url.lastPathComponent.padding(toLength: 24, withPad: " ", startingAt: 0) + String(format: "%8.2f MB", Double(bytes) / 1_048_576))

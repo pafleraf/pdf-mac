@@ -53,6 +53,7 @@ struct VistaPrincipal: View {
                         case .numerar: VistaNumerar()
                         case .recortar: VistaRecortar()
                         case .tamano: VistaTamano()
+                        case .mejorarEscaneos: VistaEscaneos()
                         case .marcadores: VistaMarcadores()
                         case .rellenar: VistaRellenar()
                         case .crearFormulario: VistaCrearFormulario()

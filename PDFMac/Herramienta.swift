@@ -37,6 +37,7 @@ enum Categoria: String, CaseIterable, Identifiable, Sendable {
 enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     case comprimir
     case reparar
+    case mejorarEscaneos
     case unir
     case dividir
     case rotar
@@ -77,6 +78,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .comprimir: "Comprimir PDF"
         case .reparar: "Reparar PDF"
+        case .mejorarEscaneos: "Mejorar escaneos"
         case .unir: "Unir PDF"
         case .dividir: "Dividir PDF"
         case .rotar: "Rotar páginas"
@@ -117,6 +119,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .comprimir: "Reduce el tamaño según se vaya a ver en pantalla o a imprimir."
         case .reparar: "Recupera lo que se pueda de un PDF dañado o que no se abre."
+        case .mejorarEscaneos: "Endereza las páginas torcidas, quita el borde negro y blanquea el papel."
         case .unir: "Junta varios PDF en uno, en el orden que elijas."
         case .dividir: "Separa páginas o rangos en archivos distintos."
         case .rotar: "Gira una página o el documento entero."
@@ -158,6 +161,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .comprimir: "arrow.down.right.and.arrow.up.left"
         case .reparar: "bandage"
+        case .mejorarEscaneos: "wand.and.rays"
         case .unir: "doc.on.doc"
         case .dividir: "scissors"
         case .rotar: "rotate.right"
@@ -198,7 +202,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
     var categoria: Categoria {
         switch self {
         case .unir, .dividir, .rotar, .organizar, .hojas: .ordenar
-        case .comprimir, .reparar, .ocr, .lotes: .optimizar
+        case .comprimir, .reparar, .mejorarEscaneos, .ocr, .lotes: .optimizar
         case .pdfAImagen, .extraerImagenes, .imagenAPDF, .officeAPDF, .htmlAPDF, .pdfAMarkdown, .tablas, .pdfAWord, .traducir, .pdfA: .convertir
         case .proteger, .firmar, .certificado, .censurar, .limpiar: .seguridad
         case .marcaDeAgua, .numerar, .recortar, .tamano, .marcadores, .rellenar, .crearFormulario, .editarTexto, .anadirTexto: .editar
@@ -235,7 +239,7 @@ enum Herramienta: String, CaseIterable, Identifiable, Sendable {
         case .unir, .dividir, .rotar, .organizar: 1
         case .comprimir: 2
         case .pdfAImagen, .imagenAPDF, .officeAPDF, .ocr, .pdfAMarkdown: 3
-        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes, .rellenar, .anadirTexto, .limpiar, .hojas, .tamano, .marcadores, .tablas, .pdfAWord, .lotes, .anotar, .certificado, .crearFormulario, .traducir, .editarTexto: 4
+        case .marcaDeAgua, .numerar, .recortar, .comparar, .proteger, .firmar, .censurar, .reparar, .htmlAPDF, .pdfA, .extraerImagenes, .rellenar, .anadirTexto, .limpiar, .hojas, .tamano, .marcadores, .tablas, .pdfAWord, .lotes, .anotar, .certificado, .crearFormulario, .traducir, .editarTexto, .mejorarEscaneos: 4
         }
     }
 

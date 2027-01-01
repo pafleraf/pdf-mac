@@ -39,6 +39,8 @@ final class LectorDibujos {
     private(set) var trazos: [Trazo] = []
     /// Hay texto invisible, como el que deja el reconocimiento encima de un escaneo.
     private(set) var textoInvisible = false
+    /// Hay texto que se ve.
+    private(set) var textoVisible = false
 
     private struct Estado {
         var ctm = CGAffineTransform.identity
@@ -47,6 +49,7 @@ final class LectorDibujos {
         var nombre = ""
         var tamano: CGFloat = 0
         var interlinea: CGFloat = 0
+        var invisible = false
     }
 
     private var matrizTexto = CGAffineTransform.identity
@@ -114,6 +117,7 @@ final class LectorDibujos {
     }
 
     private func escribir() {
+        if !estado.invisible { textoVisible = true }
         guard colocado, let fuente = estado.fuente else { return }
         colocado = false
         let m = matrizTexto.concatenating(estado.ctm)
@@ -202,7 +206,9 @@ final class LectorDibujos {
             if CGPDFScannerPopName(e, &nombre), let nombre { LectorDibujos.lector(i).dibujar(nombre, e) }
         }
         CGPDFOperatorTableSetCallback(tabla, "Tr") { e, i in
-            if let v = LectorDibujos.numeros(e, 1), v[0] == 3 { LectorDibujos.lector(i).textoInvisible = true }
+            guard let v = LectorDibujos.numeros(e, 1) else { return }
+            LectorDibujos.lector(i).estado.invisible = v[0] == 3
+            if v[0] == 3 { LectorDibujos.lector(i).textoInvisible = true }
         }
         CGPDFOperatorTableSetCallback(tabla, "BT") { _, i in
             let r = LectorDibujos.lector(i)

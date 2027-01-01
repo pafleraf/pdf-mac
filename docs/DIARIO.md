@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.27 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.28 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -46,6 +46,7 @@ al pie de la barra lateral («Versión 0.1.27 · en desarrollo»).
 - 0.1.25: avisos al volver atrás, al cerrar la ventana y al salir de la app.
 - 0.1.26: Traducir PDF.
 - 0.1.27: Editar texto.
+- 0.1.28: Mejorar escaneos.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1875,3 +1876,32 @@ al salir, que borra la copia temporal; cursiva y tamaño. Además, 49 páginas d
 guardadas con un cambio y con muchos a la vez, sin ningún rechazo. Sin probar a mano: el
 resalte al pasar el ratón, el selector de color, un PDF firmado,
 documentos de muchas páginas y PDF reales.
+
+## Mejorar escaneos (1-ene-2027, versión 0.1.28)
+
+Solo toca las páginas que son una imagen entera, sin texto visible ni dibujos.
+
+- **Inclinación.** Se cuentan los puntos con tinta por filas, girándolas, y se elige el ángulo
+  con más contraste entre filas. En escaneos inventados falla menos de 0,1°, también en tablas,
+  donde las líneas de Vision no daban ángulo.
+- **Papel.** En celdas de un milímetro se toma lo más claro de alrededor, que borra el texto y deja
+  la sombra, y se divide la imagen por eso. Con un punto de blanco de 0,97 se va el grano y queda
+  el lápiz; con 0,85 el lápiz casi desaparecía.
+- **Borde.** Lo casi negro y liso que toca el filo. Las puntas de la cuña, más finas que una celda,
+  dejaban astillas: en esos lados se marca el filo entero.
+- **Fotos.** Una foto desviaba la medida del ángulo, así que se aparta su rectángulo. La primera
+  regla para las fotos a toda página (mucho color o poco claro) tomaba por foto una hoja normal
+  a 10 puntos con márgenes estrechos, y no la arreglaba. Ahora se mira si hay papel a menos de tres
+  milímetros: entre renglones apretados siempre lo hay. Con 24 fotos de macOS, en color y en gris,
+  se reconocen todas, y ninguna hoja de prueba cae por error.
+- **Guardar.** Solo cambian la imagen y el contenido de esas páginas, con qpdf. Si no se gira, el
+  texto reconocido se conserva; si se gira, se reconoce de nuevo. En gris se elige entre JPEG
+  y sin pérdida, y en blanco y negro entre la compresión de los faxes y la normal, lo que menos ocupe.
+- **OCR.** Vision leyó las mismas letras antes y después: la mejora es para leer e imprimir.
+
+Quince pruebas nuevas y un documento nuevo en el corpus. A mano, con ese documento: pasar
+páginas, cambiar la inclinación, blanquear la de la foto, quitar la vacía, deshacer, rehacer,
+guardar y volver atrás con cambios;
+también el escaneo en gris, que pasa de 2,1 a 3,2 MB, y un PDF que no es un escaneo.
+Sin probar: escaneos reales, con arrugas o papel que transparenta, un PDF firmado y documentos
+de muchas páginas.

@@ -2,7 +2,7 @@
 
 <img src="docs/capturas/icono.png" alt="Icono de PDF Mac: una hoja blanca y otra de cristal delante, sobre fondo rojo" width="128">
 
-App nativa para macOS, hecha en SwiftUI, con treinta y cinco herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con treinta y seis herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, corregir el texto de una página, escribir encima y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -11,8 +11,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.27, en desarrollo. Es un proyecto personal; funciona y
-> tiene 378 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.28, en desarrollo. Es un proyecto personal; funciona y
+> tiene 393 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -46,6 +46,7 @@ fijarse en tildes ni mayúsculas, y Return abre la primera.
 | | Varias páginas por hoja | Junta 2, 4, 6, 9 o 16 páginas en cada hoja, o monta un folleto para doblar | PDFKit |
 | Optimizar PDF | Comprimir PDF | Reduce el tamaño con tres perfiles fijos o uno a medida | Ghostscript |
 | | Reparar PDF | Recupera lo que se pueda de un PDF dañado o que no se abre | qpdf, Ghostscript |
+| | Mejorar escaneos | Endereza las páginas torcidas, quita el borde negro y blanquea el papel | Quartz, Accelerate, qpdf |
 | | Reconocer texto (OCR) | Hace buscable y copiable el texto de un escaneo | Vision |
 | | Procesar varios PDF | Hace una o varias tareas (OCR, comprimir, limpiar, PDF/A) a carpetas enteras | Los de cada tarea |
 | Convertir PDF | PDF a imagen | Exporta páginas a JPG o PNG (72 a 600 ppp) | PDFKit, ImageIO |
@@ -121,7 +122,7 @@ Programas externos, según las herramientas que quieras usar:
 | Programa | Para qué | Instalación | Tamaño aprox. |
 |---|---|---|---|
 | Ghostscript | Comprimir, Reparar y PDF/A, también en «Procesar varios PDF» | `brew install ghostscript` | 200 MB |
-| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios, limpiar datos ocultos, traducir, editar texto y firmar con certificado | `brew install qpdf` | 20 MB |
+| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios, limpiar datos ocultos, mejorar escaneos, traducir, editar texto y firmar con certificado | `brew install qpdf` | 20 MB |
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
@@ -259,6 +260,27 @@ daños se guarda igual, reescrito por qpdf, y el aviso lo dice.
 
 Lo que no esté en el archivo no se recupera: si se perdió el contenido de una
 página, sale en blanco. Un PDF con contraseña hay que desprotegerlo antes.
+
+### Mejorar escaneos
+
+Mira cada página, dice qué le pasa y enseña el antes y el después. Guarda una copia
+con `-mejorado` junto al original. Hace tres cosas, que se pueden apagar por separado:
+
+- **Enderezar.** Busca la inclinación que mejor separa las líneas de texto o de una
+  tabla, hasta 10°. Se puede corregir a mano en cada página.
+- **Quitar el borde negro.** Pinta de blanco lo negro que toca el filo. La hoja no se
+  recorta: conserva su tamaño.
+- **Blanquear el papel.** Calcula el color del papel en cada sitio y lo lleva a blanco,
+  con sus sombras. El lápiz y los sellos se conservan. Si la página parece llevar una
+  foto, el fondo no se toca salvo que se pida.
+
+Las páginas que parecen vacías salen en miniatura, sin marcar: se quita solo lo que se
+elija. Si un marcador llevaba a una página quitada, pasa a la siguiente.
+
+Solo cambian las páginas que son una imagen entera; las demás quedan como estaban. Los
+escaneos en blanco y negro puro lo siguen siendo, a un bit por punto. Si la página tenía
+texto reconocido y se gira, se reconoce de nuevo para que coincida. Con enlaces, notas o
+campos no se endereza, porque no se moverían con la imagen.
 
 ### Reconocer texto (OCR)
 
@@ -902,6 +924,8 @@ pdf-mac/
 │   ├── Limpieza.swift          Leer y quitar los datos ocultos con qpdf
 │   ├── ConversorHTML.swift     HTML a PDF con WebKit
 │   ├── Reparador.swift         Reparar con qpdf y Ghostscript
+│   ├── MejoraEscaneos.swift    Qué páginas son escaneos, y guardar la copia mejorada
+│   ├── LimpiezaEscaneo.swift   Medir la inclinación, el borde y el papel de una imagen
 │   ├── ConversorPDFA.swift     PDF/A con qpdf, Ghostscript y veraPDF
 │   ├── Contrasenas.swift       Proteger y quitar contraseñas con qpdf
 │   ├── Firma.swift             Firma dibujada: trazos, colocación y guardado
@@ -934,7 +958,7 @@ pdf-mac/
 
 ## Pruebas
 
-378 pruebas en 46 grupos, con Swift Testing. Antes de la primera vez hay que
+393 pruebas en 47 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -954,7 +978,7 @@ de archivos de Office falsos o con contraseña.
 
 ### Corpus de prueba
 
-`scripts/generar-corpus.swift` crea seis PDF sintéticos, siempre iguales,
+`scripts/generar-corpus.swift` crea siete PDF sintéticos, siempre iguales,
 en `pruebas/corpus/generados/`:
 
 ```bash
@@ -969,6 +993,7 @@ swift scripts/generar-corpus.swift
 | `04-mixto.pdf` | Texto, gráfico vectorial e imágenes RGB sin comprimir |
 | `05-cmyk-imprenta.pdf` | Imágenes y colores CMYK, como un PDF de imprenta |
 | `06-danado.pdf` | El mixto cortado al 60 % |
+| `07-escaneado-torcido.pdf` | Escaneo en color torcido, con borde negro y sombra; una página vacía y otra solo con lápiz |
 
 Para probar con PDF reales, ponlos en `pruebas/corpus/propios/`: esa carpeta
 está en `.gitignore` y nunca se sube. Aun así, mejor sin datos personales.
@@ -1024,6 +1049,7 @@ de la barra lateral.
 - **0.1.26** (31-dic-2026): Traducir PDF, en «Convertir PDF».
 - **0.1.27** (31-dic-2026): Editar texto, en «Editar PDF». Arregla un fallo por el que algunos
   PDF no se podían traducir y que podía afectar también a «Cambiar tamaño de página» y a PDF/A.
+- **0.1.28** (1-ene-2027): Mejorar escaneos, en «Optimizar PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -1127,6 +1153,13 @@ de la barra lateral.
   porque PDFKit no hace caso del giro; en Chrome y en la copia que guarda «Rellenar
   formularios» sale derecho. En los
   formularios XFA, los protegidos, los dañados y los certificados no se pueden poner campos.
+- **Mejorar escaneos no arregla fotos de móvil.** No corrige la perspectiva, las páginas
+  dobles de un libro ni inclinaciones de más de 10°. Un recuadro gris claro puede quedar
+  blanco, los colores se aclaran algo y una foto en grises muy clara puede pasar por papel. Una hoja
+  llena de negrita muy apretada puede no enderezarse sola. Conviene mirar el «Después». La
+  imagen se vuelve a comprimir y la copia puede ocupar más: un escaneo en gris del corpus pasa
+  de 2,1 a 3,2 MB. En las pruebas, el texto se reconoce igual de bien antes que después, así
+  que no es un paso previo necesario para el OCR.
 - **Editar texto cambia cada texto dentro de su sitio.** Lo de debajo no baja si un párrafo
   crece. Los párrafos justificados quedan alineados a la izquierda, y los subrayados y las
   zonas de enlace conservan el tamaño de antes. En una firma digital, la copia deja de ser
