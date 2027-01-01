@@ -16,7 +16,7 @@ proyecto está en el [README](../README.md).
 ## Versiones
 
 La versión se fija en `project.yml` (`MARKETING_VERSION`) y la app la muestra
-al pie de la barra lateral («Versión 0.1.28 · en desarrollo»).
+al pie de la barra lateral («Versión 0.1.29 · en desarrollo»).
 
 - 0.1.0: barra de categorías en la ventana principal.
 - 0.1.1: PDF a Markdown.
@@ -47,6 +47,7 @@ al pie de la barra lateral («Versión 0.1.28 · en desarrollo»).
 - 0.1.26: Traducir PDF.
 - 0.1.27: Editar texto.
 - 0.1.28: Mejorar escaneos.
+- 0.1.29: Insertar páginas.
 - Cada commit que cambie la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - No se pasa a 0.2.0 sin autorización expresa.
@@ -1905,3 +1906,30 @@ guardar y volver atrás con cambios;
 también el escaneo en gris, que pasa de 2,1 a 3,2 MB, y un PDF que no es un escaneo.
 Sin probar: escaneos reales, con arrugas o papel que transparenta, un PDF firmado y documentos
 de muchas páginas.
+
+## Insertar páginas (1-ene-2027, versión 0.1.29)
+
+Los dos modos dan una lista de páginas, y una sola operación la guarda.
+
+- **qpdf y no PDFKit.** Al copiar páginas de otro documento, PDFKit rompía sus enlaces y cambiaba
+  los nombres de los campos. Con qpdf los enlaces siguen llegando a su página si también se
+  inserta, y los campos repetidos pasan a llamarse `nombre+1`, cada uno con su dato. Las páginas
+  que no se insertan no viajan escondidas en el archivo.
+- **Etiquetas de accesibilidad.** Cada página etiquetada lleva un número que se busca en las
+  etiquetas del documento. Al insertarla, ese número señalaría el texto de otra página, así que
+  se quita.
+- **Límites.** qpdf conserva los del principal y pierde los del insertado sin decir nada. Se avisa,
+  igual que de las firmas y las capas.
+- **Comprobarlo.** Antes de dejar el archivo en su sitio se compara cada página con la de partida:
+  tamaño, giro, texto y número de anotaciones.
+- **Fallos encontrados a mano.** El aviso de «no son las mismas páginas» tenía la altura fija y, al
+  medirse en una columna muy estrecha, empujaba todo fuera de la ventana. Y las miniaturas no
+  respondían a la pulsación por accesibilidad, así que con VoiceOver no se podían elegir.
+
+Once pruebas nuevas. A mano, con documentos inventados: un rango mal escrito y otro bueno,
+páginas en blanco junto a una vertical y a una apaisada, quitar, deshacer, rehacer, guardar
+desde la pregunta al volver atrás, e intercalar con las mismas páginas y con una de menos.
+Además, 32 PDF ficticios guardados con páginas de otro, una en blanco y una repetida, sin ningún
+rechazo.
+Sin probar a mano: arrastrar archivos a la ventana, elegir varias miniaturas con ⌘ o
+mayúsculas, el menú contextual, documentos de muchas páginas, PDF firmados y escaneos reales.

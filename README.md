@@ -2,7 +2,7 @@
 
 <img src="docs/capturas/icono.png" alt="Icono de PDF Mac: una hoja blanca y otra de cristal delante, sobre fondo rojo" width="128">
 
-App nativa para macOS, hecha en SwiftUI, con treinta y seis herramientas para trabajar
+App nativa para macOS, hecha en SwiftUI, con treinta y siete herramientas para trabajar
 con PDF: unir, dividir, comprimir, reconocer texto, convertir (también a
 Markdown), proteger, firmar, rellenar formularios, corregir el texto de una página, escribir encima y alguna más. La idea viene de servicios web como iLovePDF, con una diferencia
 importante: aquí todo se hace en el propio Mac. Ningún archivo se sube a
@@ -11,8 +11,8 @@ ordenador.
 
 ![Ventana principal de PDF Mac con las categorías en la barra lateral y las herramientas](docs/capturas/inicio.jpg)
 
-> Estado: versión 0.1.28, en desarrollo. Es un proyecto personal; funciona y
-> tiene 393 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
+> Estado: versión 0.1.29, en desarrollo. Es un proyecto personal; funciona y
+> tiene 404 pruebas automáticas, pero quedan cosas sin comprobar a mano (ver
 > [Limitaciones](#limitaciones-conocidas)).
 
 ## Índice
@@ -43,6 +43,7 @@ fijarse en tildes ni mayúsculas, y Return abre la primera.
 | | Dividir PDF | Separa páginas o rangos («1-3, 5, 8-») en archivos distintos | PDFKit |
 | | Rotar páginas | Gira una página o el documento entero | PDFKit |
 | | Organizar páginas | Reordena, gira y borra páginas con miniaturas | PDFKit |
+| | Insertar páginas | Mete páginas en blanco o de otro PDF, o intercala anversos y reversos | qpdf |
 | | Varias páginas por hoja | Junta 2, 4, 6, 9 o 16 páginas en cada hoja, o monta un folleto para doblar | PDFKit |
 | Optimizar PDF | Comprimir PDF | Reduce el tamaño con tres perfiles fijos o uno a medida | Ghostscript |
 | | Reparar PDF | Recupera lo que se pueda de un PDF dañado o que no se abre | qpdf, Ghostscript |
@@ -95,7 +96,7 @@ cuatro perfiles sin guardar nada, para ver cuánto ocuparía con cada uno.*
   - Junto al original, con el mismo nombre y extensión `.pdf`: Office a PDF.
   - En la carpeta que elijas: Comprimir (`-comprimido`), Procesar varios PDF
     (`-procesado`), Dividir y PDF a imagen.
-  - Donde digas en el cuadro de guardar: Unir, Rotar, Organizar e Imagen a PDF.
+  - Donde digas en el cuadro de guardar: Unir, Rotar, Organizar, Insertar páginas e Imagen a PDF.
 
   Nunca se pisa un archivo que ya existe: si el nombre está ocupado, se usa
   `informe (2).pdf`.
@@ -122,7 +123,7 @@ Programas externos, según las herramientas que quieras usar:
 | Programa | Para qué | Instalación | Tamaño aprox. |
 |---|---|---|---|
 | Ghostscript | Comprimir, Reparar y PDF/A, también en «Procesar varios PDF» | `brew install ghostscript` | 200 MB |
-| qpdf | Contraseñas, Reparar, PDF/A, casillas de formularios, limpiar datos ocultos, mejorar escaneos, traducir, editar texto y firmar con certificado | `brew install qpdf` | 20 MB |
+| qpdf | Insertar páginas, contraseñas, Reparar, PDF/A, casillas de formularios, limpiar datos ocultos, mejorar escaneos, traducir, editar texto y firmar con certificado | `brew install qpdf` | 20 MB |
 | veraPDF | Validar PDF/A (opcional) | `brew install verapdf` | 410 MB con Java |
 | LibreOffice | Office a PDF | `brew install --cask libreoffice` | 810 MB |
 
@@ -182,6 +183,22 @@ Con PDFKit. Rotar y Organizar trabajan sobre el documento abierto, así que
 conservan título y marcadores. Dividir acepta rangos como `1-3, 5, 8-` y avisa
 de los que no tienen sentido (`0`, `4-2`, páginas que no existen). Los PDF
 dañados o con contraseña se rechazan con un aviso claro.
+
+### Insertar páginas
+
+Tiene dos modos:
+
+- **Insertar.** Pulsa un hueco entre dos miniaturas, o una página para insertar detrás, y mete
+  páginas en blanco o de otro PDF, todas o un rango como `1-3, 5`. Las blancas miden lo mismo
+  que la página de al lado. Se pueden hacer varias inserciones antes de guardar, quitarlas,
+  deshacer y rehacer.
+- **Intercalar anversos y reversos.** Para escáneres de una sola cara: alterna las páginas de dos
+  PDF. «Los reversos están al revés» es para cuando se da la vuelta al taco entero. Si no hay
+  las mismas páginas, avisa y deja las que sobran al final.
+
+El título, los marcadores y los límites de impresión son los del PDF principal (el de los
+anversos, al intercalar). Los campos de formulario con el mismo nombre se separan, para que los
+datos no se mezclen. Antes de guardar se compara cada página con la suya de partida.
 
 ### Varias páginas por hoja
 
@@ -882,6 +899,7 @@ pdf-mac/
 │   ├── SesionEdicion.swift     Deshacer, rehacer y avisar de cambios sin guardar
 │   ├── ControlSalida.swift     Preguntar al volver atrás, cerrar la ventana y salir
 │   ├── OperacionesPDF.swift    Unir, dividir y aplicar un plan de páginas
+│   ├── InsertarPaginas.swift   Insertar e intercalar páginas con qpdf
 │   ├── Hojas.swift             Varias páginas por hoja y folleto
 │   ├── Rangos.swift            Interpreta rangos como «1-3, 5, 8-»
 │   ├── ProgramaExterno.swift   Lanza procesos externos con cancelación
@@ -958,7 +976,7 @@ pdf-mac/
 
 ## Pruebas
 
-393 pruebas en 47 grupos, con Swift Testing. Antes de la primera vez hay que
+404 pruebas en 48 grupos, con Swift Testing. Antes de la primera vez hay que
 generar el corpus de prueba (ver más abajo), porque alguna prueba lo usa:
 
 ```bash
@@ -1050,6 +1068,7 @@ de la barra lateral.
 - **0.1.27** (31-dic-2026): Editar texto, en «Editar PDF». Arregla un fallo por el que algunos
   PDF no se podían traducir y que podía afectar también a «Cambiar tamaño de página» y a PDF/A.
 - **0.1.28** (1-ene-2027): Mejorar escaneos, en «Optimizar PDF».
+- **0.1.29** (1-ene-2027): Insertar páginas, en «Ordenar PDF».
 - Cada cambio posterior en la app sube el último número (0.1.1, 0.1.2…) y el
   número de compilación (`CURRENT_PROJECT_VERSION`).
 - El salto a 0.2.0 se decidirá más adelante.
@@ -1108,6 +1127,11 @@ de la barra lateral.
 - **Procesar varios PDF** va de uno en uno y no recuerda la lista: al volver a la
   pantalla principal se cancela lo que quede. No admite contraseñas ni el perfil
   Personalizado. La tanda más larga probada es de 50 PDF pequeños.
+- **Insertar páginas** no trae los marcadores del PDF insertado, y un enlace a una página que no
+  se inserta deja de funcionar. Las páginas insertadas pierden las etiquetas de accesibilidad.
+  Una firma digital deja de valer, los límites del PDF insertado no pasan a la copia y sus capas
+  ocultas pueden quedar a la vista; la app avisa de las tres cosas. No admite PDF con contraseña
+  de abrir ni imágenes sueltas.
 - **Firmar con certificado** se ha probado con certificados inventados, y dan sus
   firmas por buenas OpenSSL y Poppler. Falta probarlo con un certificado real y
   pasar el resultado por AutoFirma o VALIDe. El DNI electrónico solo funcionará si

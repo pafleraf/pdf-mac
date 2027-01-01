@@ -121,7 +121,7 @@ struct VistaPaginas: View {
         let elegida = seleccion.contains(pagina.id)
         let posicion = paginasPlan.firstIndex(of: pagina) ?? 0
         return VStack(spacing: 6) {
-            Miniatura(documento: documento, indice: pagina.original - 1)
+            MiniaturaPagina(documento: documento, indice: pagina.original - 1)
                 .rotationEffect(.degrees(Double(pagina.giro)))
                 // Tumbada, la página es más ancha que el marco: se encoge para que quepa.
                 .scaleEffect(OperacionesPDF.normalizarGiro(pagina.giro) % 180 == 0 ? 1 : 0.8)
@@ -295,8 +295,13 @@ private struct Reordenable: ViewModifier {
     }
 }
 
-/// Miniatura de una página, generada al aparecer en pantalla.
-private struct Miniatura: View {
+/// MiniaturaPagina de una página, generada al aparecer en pantalla.
+struct MiniaturaPagina: View {
+    private struct Clave: Hashable {
+        let documento: ObjectIdentifier?
+        let indice: Int
+    }
+
     let documento: PDFDocument?
     let indice: Int
     @State private var imagen: NSImage?
@@ -312,7 +317,7 @@ private struct Miniatura: View {
                 ProgressView().controlSize(.small)
             }
         }
-        .task(id: indice) {
+        .task(id: Clave(documento: documento.map(ObjectIdentifier.init), indice: indice)) {
             guard let pagina = documento?.page(at: indice) else { return }
             imagen = pagina.thumbnail(of: CGSize(width: 260, height: 300), for: .cropBox)
         }
